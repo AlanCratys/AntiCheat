@@ -41,6 +41,7 @@ namespace AntiCheat.Patches
             RoundManagerPatch.CallFinishedGeneratingLevelServerRpc.Remove(key);
             RoundManagerPatch.CallFinishedGeneratingLevelServerRpc.Remove(clientId);
             PatchHelper.InvalidatePlayerCache(clientId);
+            PatchHelper.ClearClientIdentity(clientId);
             component.playerSteamId = 0;
         }
     }

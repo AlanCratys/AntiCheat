@@ -25,7 +25,7 @@ namespace AntiCheat.Patches
             var sender = PatchHelper.GetSenderClientId(rpcParams);
             ulong steamId = sender;
             if (!GameNetworkManager.Instance.disableSteam &&
-                !PatchHelper.ConnectionIdtoSteamIdMap.TryGetValue(PatchHelper.ClientIdToTransportId(sender), out steamId))
+                !PatchHelper.TryResolveClientSteamId(sender, out steamId))
             {
                 AntiCheatPlugin.LogInfo("Held object sync before Steam identity registration");
                 return sender == 0;

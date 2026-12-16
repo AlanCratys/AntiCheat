@@ -4,9 +4,9 @@
 		<TargetFramework>netstandard2.1</TargetFramework>
 		<AssemblyName>AntiCheat</AssemblyName>
 		<Authors>chuxiaaaa, ALAN_TEAM</Authors>
-		<Description>Host-side AntiCheat for Lethal Company V81 with lc-hax/HostFixes defenses and mod compatibility.</Description>
+		<Description>Host-side AntiCheat for Lethal Company V81 with griefing/exploit defenses and mod compatibility.</Description>
 		<Product>AntiCheat</Product>
-		<Version>0.9.0</Version>
+		<Version>0.9.1</Version>
 		<ProjectDepsFileName>$(Product).deps.json</ProjectDepsFileName>
 		<RootNamespace>$(Product)</RootNamespace>
 		<TargetName>$(Product)</TargetName>

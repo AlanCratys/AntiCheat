@@ -1,10 +1,10 @@
 # AntiCheat (Lethal Company V81)
 
-**简体中文 / English** | [**上游仓库 Upstream**](https://github.com/chuxiaaaa/AntiCheat)
+**简体中文 / English** | [**维护仓库 Repo**](https://github.com/AlanCratys/AntiCheat) | [**上游仓库 Upstream**](https://github.com/chuxiaaaa/AntiCheat)
 
-**仅房主安装即可生效（客机无需安装）** 的《致命公司》V81 房主端反作弊与防炸房模组。在保留原版与主流联机 Mod 体验的前提下，拦截常见外挂（如 `lc-hax`）炸房、伪造身份、隔空刷怪/秒杀、零元购与刷屏卡顿。
+**仅房主安装即可生效（客机无需安装）** 的《致命公司》V81 房主端反作弊与防炸房模组。在保留原版与主流联机 Mod 体验的前提下，拦截常见恶意炸房、伪造身份、隔空刷怪/秒杀、零元购与刷屏卡顿。
 
-> **Host-side only** anti-cheat & anti-griefing mod for **Lethal Company V81** (clients do not need to install). Blocks common exploits and griefing (`lc-hax` & host-fix exploits) with minimal frame-time overhead and built-in compatibility for popular mods.
+> **Host-side only** anti-cheat & anti-griefing mod for **Lethal Company V81** (clients do not need to install). Blocks common griefing and exploit vectors with minimal frame-time overhead and built-in compatibility for popular mods.
 
 ---
 
@@ -64,3 +64,5 @@
   - 文档翻译：中文 (`chuxiaaaa` & `CoolLKKPS`)、英文 (`NilaierMusic` & `CoolLKKPS`)、俄文 (`NilaierMusic`)、韩文 (`P-Asta`)
   - 测试人员：超级骇人鲸、Alan Backer、沈阳最速傳說疾走の猛虎！貴物刀一郎、柒小鸭 yz、喜欢睡觉の极茶龙、东南枝、Melissa、我不吃牛肉、Aueser
 - **AI 辅助开发声明 / AI Assistance Disclosure**：本 `0.9.0` V81 兼容升级、性能优化、跨 Mod 兼容修复、文档与离线/实机验证脚本均在人工审查与实机验收下由 **AI 辅助完成**；公开发布至 Thunderstore 时已勾选 `AI Generated`（`ai-generated`）标签，并在随包附带的 `NOTICE.md` 中完整披露。图标由项目内开源矢量脚本 `thunderstore/icon.ps1` 生成。
+
+[完整对应源码与构建文件 · Corresponding source and build files · v0.9.1](https://github.com/AlanCratys/AntiCheat/tree/v0.9.1)

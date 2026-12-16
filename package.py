@@ -2,7 +2,6 @@
 import hashlib
 import json
 from pathlib import Path
-import shutil
 import struct
 import subprocess
 import tomllib
@@ -27,34 +26,6 @@ if (
     or manifest_file["dependencies"] != expected_deps
 ):
     raise SystemExit("thunderstore/manifest.json does not match thunderstore.toml")
-
-# Collect reproducible source files (tracked + untracked non-ignored, excluding build/dist/artifacts)
-ls = subprocess.check_output(
-    ["git", "-C", str(root), "-c", "core.quotepath=false", "ls-files", "--cached", "--others", "--exclude-standard"],
-    encoding="utf-8",
-).splitlines()
-
-excluded_prefixes = ("dist/", "artifacts/", ".local/", ".vs/")
-excluded_parts = {"bin", "obj"}
-source_files = []
-for rel in ls:
-    rel_norm = rel.replace("\\", "/")
-    if any(rel_norm.startswith(p) for p in excluded_prefixes):
-        continue
-    parts = Path(rel_norm).parts
-    if any(p in excluded_parts for p in parts):
-        continue
-    full = root / rel_norm
-    if full.is_file():
-        source_files.append(rel_norm)
-
-src_stage = root / "artifacts/source"
-if src_stage.exists():
-    shutil.rmtree(src_stage)
-for rel in source_files:
-    dst = src_stage / rel
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(root / rel, dst)
 
 subprocess.run(["dotnet", "build", "AntiCheat/AntiCheat.csproj", "-c", "Release"], cwd=root, check=True)
 subprocess.run(["tcli", "build"], cwd=root, check=True)
@@ -104,9 +75,9 @@ with ZipFile(archive) as zf:
         raise SystemExit("icon.png must be a 256x256 PNG")
     if zf.read(plugin_zip_path) != dll.read_bytes():
         raise SystemExit("ZIP AntiCheat.dll does not match Release build")
-    src_in_zip = [n for n in names if n.startswith("Source/")]
-    if len(src_in_zip) != len(source_files):
-        raise SystemExit(f"Source count mismatch: zip={len(src_in_zip)} expected={len(source_files)}")
+    expected = {"icon.png", "README.md", "manifest.json", "CHANGELOG.md", "LICENSE", "NOTICE.md", plugin_zip_path, *required_locales}
+    if names != expected or len(zf.namelist()) != len(expected):
+        raise SystemExit("Unexpected or duplicate ZIP entries")
 
 sha = hashlib.sha256(archive.read_bytes()).hexdigest().upper()
 print(f"OK: {archive.name} | files={len(names)} | bytes={archive.stat().st_size} | desc_len={len(description)} | SHA-256={sha}")

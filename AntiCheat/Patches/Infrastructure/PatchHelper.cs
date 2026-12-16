@@ -59,7 +59,190 @@ namespace AntiCheat.Patches
         private static VehicleController _cachedVehicle;
         private static float _nextVehicleLookupTime;
 
+        public const ulong MinValidSteamId64 = 76561197960265728UL;
+        public const long JoinIdentityGraceMs = 8000L;
+
         public static Dictionary<uint, ulong> ConnectionIdtoSteamIdMap { get; set; } = new Dictionary<uint, ulong>();
+        public static Dictionary<ulong, ulong> ClientIdToSteamIdMap { get; set; } = new Dictionary<ulong, ulong>();
+        private static readonly Dictionary<ulong, long> _joinApprovedAtMs = new Dictionary<ulong, long>();
+        private static long NowMs => System.Diagnostics.Stopwatch.GetTimestamp() * 1000L / System.Diagnostics.Stopwatch.Frequency;
+
+        public static bool IsValidSteamId(ulong steamId) => steamId >= MinValidSteamId64;
+
+        public static bool IsKickedSteamId(ulong steamId)
+        {
+            if (steamId == 0)
+            {
+                return false;
+            }
+            var kicked = StartOfRound.Instance?.KickedClientIds;
+            return kicked != null && kicked.Contains(steamId);
+        }
+
+        public static bool TryAddKickedSteamId(ulong steamId)
+        {
+            if (steamId == 0)
+            {
+                return false;
+            }
+            var kicked = StartOfRound.Instance?.KickedClientIds;
+            if (kicked == null || kicked.Contains(steamId))
+            {
+                return false;
+            }
+            kicked.Add(steamId);
+            return true;
+        }
+
+        public static bool TryParseApprovalSteamId(byte[] payload, out ulong steamId)
+        {
+            steamId = 0;
+            if (payload == null || payload.Length == 0)
+            {
+                return false;
+            }
+            string text;
+            try
+            {
+                text = Encoding.UTF8.GetString(payload);
+            }
+            catch
+            {
+                return false;
+            }
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return false;
+            }
+            int firstComma = text.IndexOf(',');
+            if (firstComma < 0 || firstComma + 1 >= text.Length)
+            {
+                return false;
+            }
+            int secondComma = text.IndexOf(',', firstComma + 1);
+            string token = secondComma >= 0
+                ? text.Substring(firstComma + 1, secondComma - firstComma - 1).Trim()
+                : text.Substring(firstComma + 1).Trim();
+            if (ulong.TryParse(token, out ulong parsed) && IsValidSteamId(parsed))
+            {
+                steamId = parsed;
+                return true;
+            }
+            return false;
+        }
+
+        public static bool IsSteamLobbyMember(ulong steamId)
+        {
+            if (!IsValidSteamId(steamId))
+            {
+                return false;
+            }
+            var lobby = GameNetworkManager.Instance?.currentLobby;
+            if (!lobby.HasValue)
+            {
+                return false;
+            }
+            try
+            {
+                foreach (var member in lobby.Value.Members)
+                {
+                    if (member.Id.Value == steamId)
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+                return false;
+            }
+            return false;
+        }
+
+        public static void BindClientSteamId(ulong clientId, uint transportId, ulong steamId)
+        {
+            if (steamId == 0)
+            {
+                return;
+            }
+            if (transportId != 0)
+            {
+                ConnectionIdtoSteamIdMap[transportId] = steamId;
+            }
+            if (clientId != 0)
+            {
+                ClientIdToSteamIdMap[clientId] = steamId;
+            }
+        }
+
+        public static void MarkClientJoinApproved(ulong clientId)
+        {
+            if (clientId != 0)
+            {
+                _joinApprovedAtMs[clientId] = NowMs;
+            }
+        }
+
+        public static void ClearClientJoinGrace(ulong clientId)
+        {
+            _joinApprovedAtMs.Remove(clientId);
+        }
+
+        public static bool IsWithinJoinIdentityGrace(ulong clientId, long? nowMs = null)
+        {
+            return _joinApprovedAtMs.TryGetValue(clientId, out long at) && ((nowMs ?? NowMs) - at) <= JoinIdentityGraceMs;
+        }
+
+        public static void ClearClientIdentity(ulong clientId)
+        {
+            _joinApprovedAtMs.Remove(clientId);
+            ClientIdToSteamIdMap.Remove(clientId);
+        }
+
+        public static bool TryResolveTransportSteamId(uint transportId, out ulong steamId)
+        {
+            if (transportId != 0 && ConnectionIdtoSteamIdMap.TryGetValue(transportId, out steamId) && steamId != 0)
+            {
+                return true;
+            }
+            if (transportId != 0 &&
+                NetworkManager.Singleton?.NetworkConfig?.NetworkTransport is FacepunchTransport ft &&
+                ft.connectedClients != null &&
+                ft.connectedClients.TryGetValue(transportId, out var client) &&
+                client.steamId.Value != 0)
+            {
+                steamId = client.steamId.Value;
+                ConnectionIdtoSteamIdMap[transportId] = steamId;
+                return true;
+            }
+            steamId = 0;
+            return false;
+        }
+
+        public static bool TryResolveClientSteamId(ulong clientId, out ulong steamId)
+        {
+            if (clientId == 0)
+            {
+                steamId = ConnectionIdtoSteamIdMap.TryGetValue(0, out var hostId) ? hostId : 0;
+                return steamId != 0;
+            }
+            uint transportId = ClientIdToTransportId(clientId);
+            if (transportId != 0 && TryResolveTransportSteamId(transportId, out steamId))
+            {
+                ClientIdToSteamIdMap[clientId] = steamId;
+                return true;
+            }
+            if (ClientIdToSteamIdMap.TryGetValue(clientId, out steamId) && steamId != 0)
+            {
+                if (transportId != 0)
+                {
+                    ConnectionIdtoSteamIdMap[transportId] = steamId;
+                }
+                return true;
+            }
+            steamId = 0;
+            return false;
+        }
 
         //public static Dictionary<int, Dictionary<ulong, List<DateTime>>> chcs = new Dictionary<int, Dictionary<ulong, List<DateTime>>>();
 
@@ -94,6 +277,8 @@ namespace AntiCheat.Patches
             whoUseTerminal = null;
             lastWhoUseTerminal = default;
             ConnectionIdtoSteamIdMap.Clear();
+            ClientIdToSteamIdMap.Clear();
+            _joinApprovedAtMs.Clear();
             jcs.Clear();
             weaponRateLimits.Clear();
             shotgunRateLimits.Clear();
@@ -642,27 +827,38 @@ namespace AntiCheat.Patches
                 // LAN has no Steam identity. The sender was resolved by NGO client ID above.
                 return true;
             }
-            else if (StartOfRound.Instance.KickedClientIds.Contains(p.playerSteamId))//如果被踢
+            else if (IsKickedSteamId(p.playerSteamId))//如果被踢
             {
                 NetworkManager.Singleton.DisconnectClient(senderClientId);
                 return false;
             }
             else if (p.playerSteamId == 0)
             {
-                uint clientId = ClientIdToTransportId(senderClientId);
-                if (clientId == 0)
+                if (!TryResolveClientSteamId(senderClientId, out ulong steamId))
                 {
+                    if (IsWithinJoinIdentityGrace(senderClientId))
+                    {
+                        LogInfo($"Ignored early RPC before SteamID sync for client {senderClientId} (unresolved SteamID).");
+                        return false;
+                    }
+                    uint transportId = ClientIdToTransportId(senderClientId);
+                    NetworkManager.Singleton.DisconnectClient(senderClientId);
+                    LogInfo($"Unmapped SteamID=0 client {senderClientId} (transport {transportId}) disconnected.");
                     return false;
                 }
-                if (!ConnectionIdtoSteamIdMap.TryGetValue(clientId, out ulong steamId))
+                if (IsKickedSteamId(steamId))
                 {
                     NetworkManager.Singleton.DisconnectClient(senderClientId);
-                    LogInfo($"Unmapped SteamID=0 client {senderClientId} (transport {clientId}) disconnected.");
+                    return false;
+                }
+                if (IsWithinJoinIdentityGrace(senderClientId))
+                {
+                    LogInfo($"Ignored early RPC before SteamID sync for client {senderClientId} ({steamId}).");
                     return false;
                 }
                 Friend f = new Steamworks.Friend(steamId);
                 NetworkManager.Singleton.DisconnectClient(senderClientId);
-                StartOfRound.Instance.KickedClientIds.Add(steamId);
+                TryAddKickedSteamId(steamId);
                 LogInfo($"检测玩家 {f.Name}({steamId}) 使用AntiKick功能，已自动踢出！");
                 return false;
             }
@@ -809,11 +1005,10 @@ namespace AntiCheat.Patches
                 return;
             }
             NetworkManager.Singleton.DisconnectClient(kick.actualClientId, $"[{locale.Prefix()}] {locale.Msg_GetString("KickPlayer")}！");
-            var s = StartOfRound.Instance;
             ulong playerSteamId = kick.playerSteamId;
-            if (playerSteamId != 0 && s != null && !s.KickedClientIds.Contains(playerSteamId) && !canJoin)
+            if (!canJoin)
             {
-                s.KickedClientIds.Add(playerSteamId);
+                TryAddKickedSteamId(playerSteamId);
             }
             var term = terminal;
             if (term != null)

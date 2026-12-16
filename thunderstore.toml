@@ -4,9 +4,9 @@ schemaVersion = "0.0.1"
 [package]
 namespace = "ALAN_TEAM"
 name = "AntiCheat"
-versionNumber = "0.9.0"
-description = "Host-side AntiCheat for Lethal Company V81: blocks lc-hax griefing, spoofing & exploits with low overhead, remote-sell & spectator-chat compatibility. 致命公司V81房主端反作弊，低开销防炸房并兼容主流Mod。"
-websiteUrl = "https://github.com/chuxiaaaa/AntiCheat"
+versionNumber = "0.9.1"
+description = "Host-side AntiCheat for Lethal Company V81: blocks griefing, spoofing & exploits with low overhead, remote-sell & spectator-chat compatibility. 致命公司V81房主端反作弊，低开销防炸房并兼容主流Mod。"
+websiteUrl = "https://github.com/AlanCratys/AntiCheat"
 containsNsfwContent = false
 
 [package.dependencies]
@@ -36,10 +36,6 @@ target = "BepInEx/plugins/AntiCheat/AntiCheat.dll"
 [[build.copy]]
 source = "./AntiCheat/bin/Release/netstandard2.1/locales"
 target = "BepInEx/plugins/AntiCheat/locales"
-
-[[build.copy]]
-source = "./artifacts/source"
-target = "Source"
 
 [publish]
 repository = "https://thunderstore.io"

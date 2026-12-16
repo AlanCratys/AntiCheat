@@ -1,5 +1,23 @@
 # Changelog / 更新日志
 
+## 0.9.1
+
+### 中文
+- 精简安装包，源码和构建工具移至 GitHub。
+- **修复 V81 正常玩家入房被误踢与全房拒连问题**：
+  - 修复 `FacepunchTransport.OnConnecting` 使用 `ref ConnectionInfo` 且未过滤 `SteamID = 0` 导致映射表写入 `0`，进而将正常玩家误判为“伪造 SteamID”并连锁触发“使用 AntiKick 功能”把 `0` 拉黑、封死后续所有新玩家入房的问题。
+  - 改为按值接收 `Connection` / `ConnectionInfo`，新增 `OnConnected` 与 `GameNetworkManager.ConnectionApproval` 权威 Steam 大厅成员交叉校验回退绑定，并严格禁止 `SteamID = 0` 写入身份映射或 `KickedClientIds` 黑名单。
+  - 新增短暂入房身份同步宽限窗口（`SendNewPlayerValuesServerRpc` 完成后即刻关闭），避免正常客机早到的同步 RPC 被误判为 AntiKick，同时保留入房后的完整防伪与 AntiKick 拦截能力。
+
+### English
+- Reduced installed files. Source and build tools are available on GitHub.
+- **Fixed V81 False-Positive Join Kick & Lobby Lockout**:
+  - Fixed `FacepunchTransport.OnConnecting` passing `ConnectionInfo` by `ref` without guarding against `SteamID == 0`, which previously bound `0`, falsely kicked legitimate players for "spoofed SteamID" / "AntiKick", and added `0` to `KickedClientIds` (blocking all subsequent joiners).
+  - Switched transport callbacks to by-value parameters, added `OnConnected` and `GameNetworkManager.ConnectionApproval` Steam lobby-verified fallback identity binding, and blocked `SteamID == 0` from ever entering identity maps or `KickedClientIds`.
+  - Added a brief pre-identity join grace window (cleared immediately once `SendNewPlayerValuesServerRpc` succeeds) so early sync RPCs during normal joining do not trigger false AntiKick bans.
+
+---
+
 ## 0.9.0
 
 ### 中文

@@ -2,7 +2,7 @@
 
 [**简体中文**](../README.md) | **English** | [**Русский**](README-ru.md) | [**한국어**](README-ko.md)
 
-A **host-side only** anti-cheat and anti-griefing mod for **Lethal Company V81** (clients do not need to install it). Protects public and modded lobbies against common exploits (`lc-hax` griefing, identity spoofing, remote enemy kills, free-buy, and chat/sound spam) with minimal performance overhead and broad compatibility with popular mods.
+A **host-side only** anti-cheat and anti-griefing mod for **Lethal Company V81** (clients do not need to install it). Protects public and modded lobbies against common exploits (griefing, identity spoofing, remote enemy kills, free-buy, and chat/sound spam) with minimal performance overhead and broad compatibility with popular mods.
 
 ---
 

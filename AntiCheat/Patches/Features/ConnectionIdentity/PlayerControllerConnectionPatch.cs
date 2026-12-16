@@ -27,10 +27,27 @@ namespace AntiCheat.Patches
             reader.Seek(0);
 
             uint transportId = PatchHelper.ClientIdToTransportId(senderClientId);
-            if (!PatchHelper.ConnectionIdtoSteamIdMap.TryGetValue(transportId, out ulong steamId))
+            if (!PatchHelper.TryResolveClientSteamId(senderClientId, out ulong steamId))
+            {
+                if (PatchHelper.IsValidSteamId(newPlayerSteamId) &&
+                    PatchHelper.IsSteamLobbyMember(newPlayerSteamId) &&
+                    !PatchHelper.IsKickedSteamId(newPlayerSteamId))
+                {
+                    PatchHelper.BindClientSteamId(senderClientId, transportId, newPlayerSteamId);
+                    steamId = newPlayerSteamId;
+                    AntiCheatPlugin.LogInfo($"Recovered Steam lobby identity {steamId} for client {senderClientId} (transport {transportId}) during SendNewPlayerValuesServerRpc.");
+                }
+                else
+                {
+                    NetworkManager.Singleton.DisconnectClient(senderClientId);
+                    AntiCheatPlugin.LogInfo($"Unmapped client {senderClientId} (transport {transportId}) sent SendNewPlayerValuesServerRpc; disconnected.");
+                    return false;
+                }
+            }
+            if (PatchHelper.IsKickedSteamId(steamId))
             {
                 NetworkManager.Singleton.DisconnectClient(senderClientId);
-                AntiCheatPlugin.LogInfo($"Unmapped client {senderClientId} (transport {transportId}) sent SendNewPlayerValuesServerRpc; disconnected.");
+                AntiCheatPlugin.LogInfo($"Disconnected kicked SteamID {steamId} during SendNewPlayerValuesServerRpc.");
                 return false;
             }
             var friend = new Friend(steamId);
@@ -41,6 +58,8 @@ namespace AntiCheat.Patches
                 AntiCheatPlugin.LogInfo($"Player {friend.Name}({steamId}) spoofed SteamID({newPlayerSteamId}) while joining");
                 return false;
             }
+
+            PatchHelper.ClearClientJoinGrace(senderClientId);
 
             bool suppressMidRoundWelcome =
                 PluginConfig.CoordinateJoin != null && PluginConfig.CoordinateJoin.Value &&

@@ -54,12 +54,16 @@ namespace AntiCheat.Patches
         [HarmonyPatch("Steamworks.ISocketManager.OnConnecting")]
         [HarmonyPrefix]
         [HarmonyWrapSafe]
-        public static bool FacepunchTransportOnConnecting(ref Connection connection, ref ConnectionInfo info)
+        public static bool FacepunchTransportOnConnecting(Connection connection, ConnectionInfo info)
         {
             NetIdentity identity = info.Identity;
-            ulong steamId = identity.SteamId.Value;
-            var kicked = StartOfRound.Instance?.KickedClientIds;
-            if (kicked != null && kicked.Contains(steamId))
+            ulong steamId = identity.IsSteamId ? identity.SteamId.Value : 0UL;
+            if (steamId == 0)
+            {
+                LogInfo($"FacepunchTransport.OnConnecting transport {connection.Id} reported unresolved SteamID (IsSteamId={identity.IsSteamId}); deferring identity bind to OnConnected/ConnectionApproval.");
+                return true;
+            }
+            if (IsKickedSteamId(steamId))
             {
                 LogInfo($"Refused connecting kicked SteamID {steamId}.");
                 return false;
@@ -87,6 +91,34 @@ namespace AntiCheat.Patches
             return true;
         }
 
+        [HarmonyPatch("Steamworks.ISocketManager.OnConnected")]
+        [HarmonyPostfix]
+        [HarmonyWrapSafe]
+        public static void FacepunchTransportOnConnected(FacepunchTransport __instance, Connection connection, ConnectionInfo info)
+        {
+            if (ConnectionIdtoSteamIdMap.TryGetValue(connection.Id, out ulong existing) && existing != 0)
+            {
+                return;
+            }
+            ulong steamId = info.Identity.IsSteamId ? info.Identity.SteamId.Value : 0UL;
+            if (steamId == 0 && __instance?.connectedClients != null &&
+                __instance.connectedClients.TryGetValue(connection.Id, out var client))
+            {
+                steamId = client.steamId.Value;
+            }
+            if (steamId == 0)
+            {
+                return;
+            }
+            if (IsKickedSteamId(steamId))
+            {
+                LogInfo($"Closed connected kicked SteamID {steamId} (transport {connection.Id}).");
+                connection.Close();
+                return;
+            }
+            ConnectionIdtoSteamIdMap[connection.Id] = steamId;
+        }
+
 
         /// <summary>
         /// 代码来源 @Charlese2 HostFixes
@@ -96,15 +128,18 @@ namespace AntiCheat.Patches
         [HarmonyPatch("Steamworks.ISocketManager.OnDisconnected")]
         [HarmonyPrefix]
         [HarmonyWrapSafe]
-        public static void FacepunchTransportOnDisconnected(ref Connection connection, ref ConnectionInfo info)
+        public static void FacepunchTransportOnDisconnected(Connection connection, ConnectionInfo info)
         {
             if (NetworkManager.Singleton?.IsListening == true)
             {
                 if (ConnectionIdtoSteamIdMap.TryGetValue(connection.Id, out ulong steamId))
                 {
-                    HUDManagerRoundSyncPatch.SyncAllPlayerLevelsServerRpcCalls.Remove(steamId);
-                    StartOfRoundPatch.SyncShipUnlockablesServerRpcCalls.Remove(steamId);
-                    StartOfRoundPatch.SyncAlreadyHeldObjectsServerRpcCalls.Remove(steamId);
+                    if (steamId != 0)
+                    {
+                        HUDManagerRoundSyncPatch.SyncAllPlayerLevelsServerRpcCalls.Remove(steamId);
+                        StartOfRoundPatch.SyncShipUnlockablesServerRpcCalls.Remove(steamId);
+                        StartOfRoundPatch.SyncAlreadyHeldObjectsServerRpcCalls.Remove(steamId);
+                    }
                     ConnectionIdtoSteamIdMap.Remove(connection.Id);
                 }
             }
