@@ -8,21 +8,11 @@ namespace AntiCheat.Patches
     [HarmonyWrapSafe]
     public static class GrabbableObjectItemUsePatch
     {
-        [HarmonyPostfix]
-        [HarmonyPatch(typeof(GiftBoxItem), "ItemActivate")]
-        public static void ItemActivate(GiftBoxItem __instance)
-        {
-            if (StartOfRound.Instance.IsHost)
-            {
-                UnityEngine.Object.Destroy(__instance.gameObject);
-            }
-        }
-
         [HarmonyPrefix]
         [HarmonyPatch("__rpc_handler_3484508350")]
         public static bool SyncBatteryServerRpc(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
         {
-            if (!PatchHelper.Check(rpcParams, out var player) && false)
+            if (!PatchHelper.Check(rpcParams, out var player))
             {
                 return player != null;
             }
@@ -30,16 +20,61 @@ namespace AntiCheat.Patches
             ByteUnpacker.ReadValueBitPacked(reader, out int num);
             reader.Seek(0);
 
-            var grabbable = (GrabbableObject)target;
-            if (grabbable.itemProperties.requiresBattery)
+            var grabbable = target as GrabbableObject;
+            if (grabbable == null || num < 0 || num > 100)
             {
-                AntiCheatPlugin.LogInfo(player, $"({grabbable.itemProperties.itemName})GrabbableObject.SyncBatteryServerRpc", $"num:{num}");
-                if (num > 100)
+                AntiCheatPlugin.LogInfo(player, $"({grabbable?.itemProperties?.itemName})GrabbableObject.SyncBatteryServerRpc rejected", $"num:{num}");
+                return false;
+            }
+            if (grabbable.playerHeldBy != player)
+            {
+                bool allowAutoCharge =
+                    grabbable.playerHeldBy == null &&
+                    num == 100 &&
+                    grabbable.isInShipRoom &&
+                    (StartOfRound.Instance == null || StartOfRound.Instance.inShipPhase || StartOfRound.Instance.shipIsLeaving) &&
+                    AntiCheatPlugin.IsPluginInstalled("ShaosilGaming.GeneralImprovements");
+                if (!allowAutoCharge)
                 {
+                    AntiCheatPlugin.LogInfo(player, $"({grabbable.itemProperties?.itemName})GrabbableObject.SyncBatteryServerRpc rejected", $"num:{num} heldBy:{grabbable.playerHeldBy?.playerUsername}");
                     return false;
                 }
             }
 
+            return true;
+        }
+
+        [HarmonyPrefix]
+        [HarmonyPatch("__rpc_handler_2025123357")]
+        public static bool UseUpItemBatteriesServerRpc(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
+        {
+            if (!PatchHelper.Check(rpcParams, out var player))
+            {
+                return player != null;
+            }
+            var grabbable = target as GrabbableObject;
+            if (grabbable == null || grabbable.playerHeldBy != player)
+            {
+                AntiCheatPlugin.LogInfo(player, "GrabbableObject.UseUpItemBatteriesServerRpc rejected", $"heldBy:{grabbable?.playerHeldBy?.playerUsername}");
+                return false;
+            }
+            return true;
+        }
+
+        [HarmonyPrefix]
+        [HarmonyPatch("__rpc_handler_1391130874")]
+        public static bool ChangeOwnershipOfPropServerRpc(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
+        {
+            if (!PatchHelper.Check(rpcParams, out var player))
+            {
+                return player != null;
+            }
+            var grabbable = target as GrabbableObject;
+            if (grabbable != null && grabbable.isHeld && grabbable.playerHeldBy != null && grabbable.playerHeldBy != player)
+            {
+                AntiCheatPlugin.LogInfo(player, "GrabbableObject.ChangeOwnershipOfPropServerRpc rejected", $"heldBy:{grabbable.playerHeldBy.playerUsername}");
+                return false;
+            }
             return true;
         }
     }

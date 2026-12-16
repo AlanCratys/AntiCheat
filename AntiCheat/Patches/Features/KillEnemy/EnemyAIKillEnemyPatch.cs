@@ -37,22 +37,61 @@ namespace AntiCheat.Patches
                     {
                         return true;
                     }
-
-                    if (Vector3.Distance(player.transform.position, enemy.transform.position) > 50f)
+                    if (AntiCheatPlugin.IsPluginInstalled("JacobG5.LostEnemyFix") &&
+                        enemy.OwnerClientId == GetSenderClientId(rpcParams) &&
+                        enemy.agent != null && !enemy.agent.isOnNavMesh)
                     {
-                        ShowMessage(locale.Msg_GetString("KillEnemy", new Dictionary<string, string>()
-                        {
-                            { "{player}", player.playerUsername },
-                            { "{enemyName}", enemy.enemyType.enemyName },
-                            { "{HP}", enemy.enemyHP.ToString() }
-                        }));
-                        if (PluginConfig.KillEnemy2.Value)
-                        {
-                            KickPlayer(player);
-                            return false;
-                        }
+                        LogInfo(player, $"({enemy.enemyType.enemyName})EnemyAI.KillEnemyServerRpc allowed", "LostEnemyFix off-NavMesh");
+                        return true;
+                    }
+
+                    // Enemy still has positive HP and was not killed via host-tracked KillEnemyOnOwnerClient
+                    ShowMessage(locale.Msg_GetString("KillEnemy", new Dictionary<string, string>()
+                    {
+                        { "{player}", player.playerUsername },
+                        { "{enemyName}", enemy.enemyType.enemyName },
+                        { "{HP}", enemy.enemyHP.ToString() }
+                    }));
+                    if (PluginConfig.KillEnemy2.Value)
+                    {
+                        KickPlayer(player);
+                    }
+                    return false;
+                }
+            }
+            else if (player == null)
+            {
+                return false;
+            }
+            return true;
+        }
+
+        [HarmonyPatch(typeof(RoundManager), "__rpc_handler_3840785488")]
+        [HarmonyPrefix]
+        [HarmonyWrapSafe]
+        public static bool DespawnEnemyServerRpc(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
+        {
+            if (Check(rpcParams, out var player))
+            {
+                LogInfo(player, "RoundManager.DespawnEnemyServerRpc rejected", "remote client cannot despawn enemies");
+                if (PluginConfig.KillEnemy.Value)
+                {
+                    ShowMessage(locale.Msg_GetString("KillEnemy", new Dictionary<string, string>()
+                    {
+                        { "{player}", player.playerUsername },
+                        { "{enemyName}", "DespawnEnemy" },
+                        { "{HP}", "N/A" }
+                    }));
+                    if (PluginConfig.KillEnemy2.Value)
+                    {
+                        KickPlayer(player);
                     }
                 }
+                return false;
+            }
+            else if (player == null)
+            {
+                return false;
             }
             return true;
         }

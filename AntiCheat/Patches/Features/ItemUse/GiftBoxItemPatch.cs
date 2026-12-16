@@ -60,9 +60,10 @@ namespace AntiCheat.Patches
             {
                 if (PluginConfig.Gift.Value)
                 {
-                    var item = (GiftBoxItem)target;
-                    if ((bool)AccessTools.DeclaredField(typeof(GiftBoxItem), "hasUsedGift").GetValue(item))
+                    var item = target as GiftBoxItem;
+                    if (item == null || item.playerHeldBy != p || item.hasUsedGift)
                     {
+                        LogInfo(p, "GiftBoxItem.OpenGiftBoxServerRpc rejected", $"heldBy={item?.playerHeldBy?.playerUsername} used={item?.hasUsedGift}");
                         ShowMessage(locale.Msg_GetString("Gift", new Dictionary<string, string>() {
                             { "{player}",p.playerUsername }
                         }));

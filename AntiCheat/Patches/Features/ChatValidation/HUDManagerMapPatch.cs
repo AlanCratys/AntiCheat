@@ -25,6 +25,10 @@ namespace AntiCheat.Patches
                 }
                 reader.Seek(0);
                 PatchHelper.LogInfo(player, "HUDManager.AddTextMessageServerRpc", $"chatMessage:{chatMessage}");
+                if (string.IsNullOrEmpty(chatMessage))
+                {
+                    return false;
+                }
                 if (chatMessage.Contains("<color") || chatMessage.Contains("<size"))
                 {
                     if (PluginConfig.Map.Value && chatMessage.Contains("<size=0>Tyzeron.Minimap"))

@@ -60,8 +60,15 @@ namespace AntiCheat.Patches
             {
                 if (PluginConfig.Mask.Value)
                 {
-                    if (mjs.Contains(target.GetInstanceID()))
+                    reader.ReadValueSafe(out bool inFactory, default);
+                    reader.ReadValueSafe(out Vector3 playerPosAtDeath);
+                    reader.Seek(0);
+                    var mask = target as HauntedMaskItem;
+                    if (mask == null || mask.playerHeldBy != p || !IsFinite(playerPosAtDeath) ||
+                        (playerPosAtDeath - p.transform.position).sqrMagnitude > 100f ||
+                        mjs.Contains(target.GetInstanceID()))
                     {
+                        LogInfo(p, "HauntedMaskItem.CreateMimicServerRpc rejected", $"heldBy={mask?.playerHeldBy?.playerUsername} pos={playerPosAtDeath}");
                         ShowMessage(locale.Msg_GetString("Mask", new Dictionary<string, string>() {
                             { "{player}",p.playerUsername }
                         }));

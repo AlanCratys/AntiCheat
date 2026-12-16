@@ -16,6 +16,10 @@ namespace AntiCheat.Patches
     [HarmonyWrapSafe]
     public static class PlayerControllerMovementPatch
     {
+        private static readonly Dictionary<ulong, float> _lastPositionSampleTime = new Dictionary<ulong, float>(16);
+
+        internal static void Reset() => _lastPositionSampleTime.Clear();
+
         [HarmonyPatch(typeof(PlayerControllerB), "__rpc_handler_890924887")]
         [HarmonyPrefix]
         [HarmonyWrapSafe]
@@ -25,26 +29,48 @@ namespace AntiCheat.Patches
             reader.Seek(0);
             if (Check(rpcParams, out var player))
             {
+                if (target != player || !IsFinite(newPos))
+                {
+                    LogInfo(player, "PlayerControllerB.UpdatePlayerPositionRpc rejected", $"non-finite/wrong target pos={newPos}");
+                    if (PluginConfig.Invisibility.Value)
+                    {
+                        ShowMessage(locale.Msg_GetString("Invisibility", new Dictionary<string, string>()
+                        {
+                            { "{player}", player.playerUsername },
+                            { "{player_position}", newPos.ToString() }
+                        }));
+                        if (PluginConfig.Invisibility2.Value) KickPlayer(player);
+                    }
+                    return false;
+                }
                 if (PluginConfig.Invisibility.Value)
                 {
-                    if (StartOfRound.Instance.currentLevel != null && StartOfRound.Instance.currentLevel.spawnEnemiesAndScrap)
+                    var currentLevel = StartOfRound.Instance.currentLevel;
+                    if (currentLevel != null && currentLevel.spawnEnemiesAndScrap)
                     {
-                        if (!recentPlayerPositions.ContainsKey(player.playerSteamId))
-                        {
-                            recentPlayerPositions[player.playerSteamId] = new List<(Vector3, float)>();
-                        }
+                        ulong key = GetPlayerKey(player);
                         float now = Time.time;
-                        recentPlayerPositions[player.playerSteamId] = recentPlayerPositions[player.playerSteamId]
-                            .Where(entry => now - entry.time <= 5f)
-                            .ToList();
-                        recentPlayerPositions[player.playerSteamId].Add((newPos, now));
+                        if (!_lastPositionSampleTime.TryGetValue(key, out float lastSample) || now - lastSample >= 0.1f || now < lastSample)
+                        {
+                            _lastPositionSampleTime[key] = now;
+                            if (!recentPlayerPositions.TryGetValue(key, out var history))
+                            {
+                                history = new Queue<(Vector3, float)>(32);
+                                recentPlayerPositions[key] = history;
+                            }
+                            while (history.Count > 0 && (now - history.Peek().time > 5f || history.Count >= 64))
+                            {
+                                history.Dequeue();
+                            }
+                            history.Enqueue((newPos, now));
+                        }
                     }
                     var oldPos = player.serverPlayerPosition;
                     if (player.teleportedLastFrame)
                     {
                         return true;
                     }
-                    if (Vector3.Distance(oldPos, newPos) > 100 && Vector3.Distance(newPos, Vector3.zero) > 10)
+                    if ((oldPos - newPos).sqrMagnitude > 10000f && newPos.sqrMagnitude > 100f)
                     {
                         ShowMessage(locale.Msg_GetString("Invisibility", new Dictionary<string, string>()
                         {

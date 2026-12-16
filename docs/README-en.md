@@ -1,178 +1,54 @@
-# AntiCheat
+# AntiCheat (Lethal Company V81)
 
-[![Thunderstore Version](https://img.shields.io/thunderstore/v/chuxiaaaa/AntiCheat?style=for-the-badge&logo=thunderstore&logoColor=white)](https://thunderstore.io/c/lethal-company/p/chuxiaaaa/AntiCheat/versions/)
-[![Thunderstore Downloads](https://img.shields.io/thunderstore/dt/chuxiaaaa/AntiCheat?style=for-the-badge&logo=thunderstore&logoColor=white)](https://thunderstore.io/c/lethal-company/p/chuxiaaaa/AntiCheat/)
+[**简体中文**](../README.md) | **English** | [**Русский**](README-ru.md) | [**한국어**](README-ko.md)
 
-[**简体中文(Support)**](https://github.com/chuxiaaaa/AntiCheat/blob/main/README.md) | **English(Support)** | [**Русский**](https://github.com/chuxiaaaa/AntiCheat/blob/main/docs/README-ru.md) | [**한국어(Support)**](https://github.com/chuxiaaaa/AntiCheat/blob/main/docs/README-ko.md)
+A **host-side only** anti-cheat and anti-griefing mod for **Lethal Company V81** (clients do not need to install it). Protects public and modded lobbies against common exploits (`lc-hax` griefing, identity spoofing, remote enemy kills, free-buy, and chat/sound spam) with minimal performance overhead and broad compatibility with popular mods.
 
-A Lethal Company anti-cheat server-side mod.
-
-## i18 globally
-
-After version 0.8.2，AntiCheat support fully customized prompt content.
-
-### Specify the language file to be used
-  1. In ``AntiCheat\locales`` folder，open ``localization_cfg.json`` file;
-  2. Change ``current_language`` value by following rule:
-      - If the value is empty, the mod will automatically set the value depends on the system language;
-      - If you want to specify，set the value to the corresponding language file name.
-
-### Create a new language file
-  1. Make a copy of ``en_US.json`` language file and rename it (to the language name you want to localize);
-  2. Localize the language file you made，and then change ``current_language`` value from ``localization_cfg.json``;
-  3. (Optional) Submit your language file by using PR in Github to let other people enjoy your creation.
-
-## Introduction
-
-Discord: [https://discord.gg/ZdWr2rKR](https://discord.gg/zem2eFFBHj)
-
-This mod is designed to prevent cheating when hosting public lobbies, ensuring a fair gaming experience for all players.
-
-While using this mod, you might encounter false positives, but this may not be an issue with the AntiCheat mod itself. To troubleshoot, please try uninstalling all mods except for BepInEx and AntiCheat, and attempt to reproduce the issue. If the issue no longer occurs, it's likely a compatibility problem with another mod.
+---
 
 ## Installation
 
-1. Install [BepInExPack](https://thunderstore.io/c/lethal-company/p/BepInEx/BepInExPack);
-2. Place AntiCheat.dll in the Lethal Company\BepInEx\plugins directory;
-3. Launch the game. Once the game has started, you can find the configuration file AntiCheat.cfg in the Lethal Company\BepInEx\config directory.
+- **Host**: Install [BepInExPack](https://thunderstore.io/c/lethal-company/p/BepInEx/BepInExPack) and place `AntiCheat.dll` together with the `locales/` folder in `BepInEx/plugins/AntiCheat/`. Config is generated at `BepInEx/config/AntiCheat.cfg` on first launch (supports `LethalConfig`).
+- **Clients**: **No installation required.** Vanilla and modded clients can join normally.
+- **Language**: Edit `locales/localization_cfg.json` (`current_language` empty = auto-detect, or set `en_US` / `zh_CN` / `ko_KR`).
 
-## Creating Lobby
+---
 
-By default, the "[AC]" prefix will be added to the lobby name to indicate to other players that the anti-cheat is enabled in this lobby.
-Example: [AC] The battle is thrilling!
+## Core Protections
 
-## Features
+1. **Connection & Identity**: Blocks Anti-Kick join attempts, SteamID spoofing, kicked-player rejoins, and duplicate joins; optionally adds `[AC]` prefix to lobby names.
+2. **Ship Flow & Lever**: Guards ship landing/departure lever conditions, prevents remote/dead lever pulls, limits vote-to-leave abuse, and validates ship furniture placement/storage.
+3. **Combat & Weapons**: Validates shovel/knife/shotgun damage, range, swing/fire rate, and real ammo consumption; blocks negative-damage healing, cross-player kill/hit spoofing, and rapid PvP spam (optional in-ship PvP toggle).
+4. **Enemy Fatality & Takeover**: Covers V81 enemy kill/grab/explosion RPCs against remote cross-player kills and fake explosions; blocks unauthorized enemy ownership takeover, invalid state switches, remote enemy kills, and spider-web spam.
+5. **World Hazards, Cruiser & Ship Systems**: Guards Company Desk attacks/patience, landmines, turrets, spike traps, bridges, Cruiser vehicle griefing, and ship door/horn/light/noisemaker spam.
+6. **Terminal & Economy**: Blocks remote terminal hijacking and free purchases (items, vehicles, unlockables, paid moon routes) with host-only operation logs.
+7. **Chat Anti-Spoof & Anti-Lag**: Blocks player impersonation, oversized messages, and TMP rich-text lag bombs (`<size>`, `<quad>`, `<color>`, etc.) with rate limiting and notice deduplication.
+8. **Items & 5+ Player Fixes**: Guards remote grab, slot/two-hand exploits, invalid throw/place spam, item despawn, keep-item teleport, and multi-use masks/gifts; includes a 5+ player (`MoreCompany`) `PlayerRagdoll4+` tag error fix.
 
-### Detection
+---
 
-- Anti-kick detection
+## Key Defaults & Compatibility
 
-  - Detects if player join the lobby with Anti-kick
+- `[BossSetting].AllowRemoteSell = true` — Allows remote-sell mods (`GrabToSellUpdated`, terminal sell commands) from the ship/afar while still blocking dead players, stealing items held by other players, and desk attacks.
+- `[ChatRealSettings].AllowDeadPlayerChat = true` — Allows dead/spectator chat (compatible with `AdvancedSpectator` / `Enhanced-Spectator` and dead-chat commands) while still enforcing sender identity, length, rich-text filtering, and cooldowns.
+- `[ShovelSettings].DisableShipPvP = false` — Optional switch to disable PvP inside the ship.
+- `[CompatibilitySetting].FixPlayerRagdollTagOver4 = true` — Fixes Unity `Tag: PlayerRagdoll4 is not defined.` errors in 5+ player lobbies.
+- `[LogSetting]` — Built-in log rotation (`LogSizeMB = 8`, 3 backups), duplicate log/notice suppression (`RepeatLogMs = 750`, `RepeatNoticeMs = 3000`), `StayLobby` join coordination (`CoordinateJoin = true`), and optional `AntiCheat.compat.txt` diagnostics (`CompatibilityReport = false`).
 
-- Lever pull detection
+**Built-in soft compatibility**: `StayLobby`, `AdvancedSpectator` / `Enhanced-Spectator`, `GrabToSellUpdated`, `MoreTerminalCommands`, `MagnetLock`, `BagConfig`, `GeneralImprovements`, `HotbarPlus`, `LostEnemyFix`, `MoreCompany`.
 
-  - Limited ship lever to landing and departure by checking how many player are in the ship and if current time are approved to do so or not
+---
 
-  - Prevent malicious lever pull
+## Known Limitations
 
-- Abnormal furniture position detection
+- Speed and fly hacks are not enforced host-side due to client-authoritative movement in Lethal Company.
+- Dual real-Steam-account online testing and live `Artifice` `RadMechAI` explosion triggers are still pending full online verification (single-account Steam Friends-Only lobby verification and dual-instance local LAN testing have passed).
 
-- Abnormal item interaction cooldown detection
+---
 
-  - Detects item interaction cooldown, including switch slot to reduce shovel swing cooldown
+## Credits, Inspiration & AI Disclosure
 
-- Spamming light switch detection
-
-- Spamming terminal noise detection
-
-- Abnormal item despawn detection
-
-- Fake chat message detection
-
-- Abnormal masked enemy detection
-
-- Abnormal gift box interaction detection
-
-- Abnormal spiderweb spawning detection
-
-- Abnormal turret berserk mode detection
-
-- Invisible player detection
-
-- Abnormal jetpack explosion detection
-
-- Abnormal landmine triggering detection
-
-- Abnormal monster detection
-
-- Mini-map detection
-
-  - Detects player who snooping, which detect snooping on loot, mines, turret, enemy locations and more
-
-- Enemy kill detection
-
-  - Detects if player kill an enemy from too far away
-
-- Item pickup distance detection
-
-- Abnormal shovel damage detection
-
-  - No 99 shovel dmg!
-
-- Player name detection
-
-  - Notify if player have Nameless or Unknown name
-
-- Abnormal purchases detection
-
-  - Detects if player purchase items, unlockables or routing moon for free
-
-- Infinite ammo detection
-
-  - Detects if player load and firing the ammo that doesn't even exist
-
-  - Normal player can trigger this, as long as the shotgun has the ammo that doesn't exist
-
-- Boss attack spoofing detection
-
-- Abnormal credits detection
-
-- Remote terminal detection
-
-- Prevention of client-side monster killing RPC to kill other players
-
-  - Prevents instant-kills
-
-- Prevent the player join the lobby twice if they already in the lobby
-
-* [ ]  Speed detection
-
-* [ ]  Stamina detection
-
-### Other features
-
-- Lobby name prefix
-
-- Editable lobby welcome message
-
-- Logging action made by the client
-
-- Ignore network configuration differences
-
-  - try to avoid 'an error occurred' dialog
-
-## Contributions
-
-<a href="https://github.com/chuxiaaaa/AntiCheat/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=chuxiaaaa/AntiCheat" />
-</a>
-
-### Localized translation contributor
-
-- Chinese (chuxiaaaa & CoolLKKPS)
-- English (DeathWrench & CoolLKKPS)
-- Korean (P-Asta)
-
-### Readme file translation contributor
-
-- Simplified Chinese (chuxiaaaa & CoolLKKPS)
-- English (NilaierMusic & CoolLKKPS)
-- Russian (NilaierMusic)
-- Korean (P-Asta)
-
-### Mod Testers
-
-- 超级骇人鲸
-- Alan Backer
-- 沈阳最速傳說疾走の猛虎！貴物刀一郎
-- 柒小鸭 yz
-- 喜欢睡觉の极茶龙
-- 东南枝
-- Melissa
-- 我不吃牛肉
-
-We welcome contributions from capable developers to improve this mod.
-
-## Feedback
-
-If you encounter a false positive and can confirm it's not caused by another mod, please report the issue on my GitHub, explaining how to reproduce the problem. This will help us fix it!
+- **Original Author**: **[chuxiaaaa](https://github.com/chuxiaaaa/AntiCheat)** — creator and long-time maintainer of `AntiCheat`. This V81 `0.9.0` update builds upon `chuxiaaaa/AntiCheat` under Apache License 2.0 attribution.
+- **Inspiration**: Selected host-side exploit coverage was informed by public vulnerability reports addressed in [CharlesE2/HostFixes](https://thunderstore.io/c/lethal-company/p/CharlesE2/HostFixes/) (independent V81 implementation; upstream `FacepunchTransport` attribution preserved).
+- **Upstream Contributors, Translators & Testers**: `chuxiaaaa`, `CoolLKKPS`, `DeathWrench`, `glyphical`, `P-Asta`, `NilaierMusic`, and all community testers listed in the Chinese README.
+- **AI Assistance Disclosure**: The V81 `0.9.0` compatibility updates, performance optimizations, mod-compatibility fixes, documentation, and verification suites were developed with **AI assistance** under human review and in-game testing. Public Thunderstore releases must carry the `AI Generated` (`ai-generated`) category tag; see [NOTICE.md](../NOTICE.md) for full details. The icon is generated deterministically by `thunderstore/icon.ps1`.

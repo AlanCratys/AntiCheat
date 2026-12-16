@@ -22,6 +22,10 @@ namespace AntiCheat.Patches
             landMines = new List<int>();
             bypassHit = new List<HitData>();
             bypassKill = new List<HitData>();
+            RoundManagerPatch.CallFinishedGeneratingLevelServerRpc.Clear();
+            StartOfRoundPatch.CallPlayerHasRevivedServerRpc.Clear();
+            StartOfRoundPatch.CallPlayerLoadedServerRpc.Clear();
+            if (!AntiCheatPlugin.ShouldAnnounce()) return true;
             HUDManager.Instance.AddTextToChatOnServer(locale.Msg_GetString("game_start", new Dictionary<string, string>()
             {
                 { "{ver}", LCMPluginInfo.PLUGIN_VERSION }

@@ -16,17 +16,31 @@ namespace AntiCheat.Patches
         {
             if (PatchHelper.Check(rpcParams, out var player))
             {
+                var grabbable = target as GrabbableObject;
+                if (grabbable == null || player.isPlayerDead || grabbable.playerHeldBy != player)
+                {
+                    AntiCheatPlugin.LogInfo(player, "GrabbableObject.ActivateItemRpc rejected", $"heldBy={grabbable?.playerHeldBy?.playerUsername}");
+                    return false;
+                }
                 if (target is RemoteProp remoteProp)
                 {
                     AntiCheatPlugin.LogInfo(player, $"({remoteProp.itemProperties.itemName})GrabbableObject.ActivateItemRpc");
 
                     var canUse = CooldownManager.CheckCooldown("ShipLight", player);
-                    if (!canUse)
+                    if (!canUse && PatchHelper.shipLights != null)
                     {
-                        UnityEngine.Object.FindFirstObjectByType<ShipLights>().SetShipLightsClientRpc(true);
+                        PatchHelper.shipLights.SetShipLightsClientRpc(true);
                     }
 
                     return canUse;
+                }
+                if (target is NoisemakerProp)
+                {
+                    if (!CooldownManager.CheckCooldown("SoundSpam", player))
+                    {
+                        AntiCheatPlugin.LogInfo(player, "NoisemakerProp.ActivateItemRpc rejected", "cooldown SoundSpam");
+                        return false;
+                    }
                 }
             }
             else if (player == null)

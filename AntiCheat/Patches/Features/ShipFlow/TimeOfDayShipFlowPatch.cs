@@ -19,7 +19,7 @@ namespace AntiCheat.Patches
         {
             if (StartOfRound.Instance.localPlayerController.IsHost &&
                 PluginConfig.ShipSetting_OnlyOneVote.Value &&
-                rpcParams.Server.Receive.SenderClientId == 0)
+                GetSenderClientId(rpcParams) == 0)
             {
                 TimeOfDay.Instance.SetShipLeaveEarlyClientRpc(
                     TimeOfDay.Instance.normalizedTimeOfDay + 0.1f,
@@ -45,7 +45,7 @@ namespace AntiCheat.Patches
                 if (TimeOfDay.Instance.votesForShipToLeaveEarly + 1 >= requiredVotes)
                 {
                     LogInfo("Vote EndGame");
-                    return StartOfRoundShipFlowPatch.EndGameServerRpc(target, reader, rpcParams);
+                    return StartOfRoundShipFlowPatch.CanRemoteEndGame(player);
                 }
             }
             else if (player == null)

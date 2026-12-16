@@ -3,7 +3,6 @@ using GameNetcodeStuff;
 using HarmonyLib;
 
 using System.Collections.Generic;
-using System.IO;
 
 namespace AntiCheat.Patches
 {
@@ -17,16 +16,20 @@ namespace AntiCheat.Patches
         {
             if (__instance.isHostPlayerObject && StartOfRound.Instance.IsHost)
             {
-                if (File.Exists("AntiCheat.log"))
-                {
-                    File.Delete("AntiCheat.log");
-                }
+                AntiCheatPlugin.EndWindow(newLobby: true);
 
-                PatchHelper.explosions = new List<PatchHelper.ExplosionData>();
-                PatchHelper.ConnectionIdtoSteamIdMap = new Dictionary<uint, ulong>();
-                HUDManagerRoundSyncPatch.SyncAllPlayerLevelsServerRpcCalls = new List<ulong>();
-                StartOfRoundPatch.SyncShipUnlockablesServerRpcCalls = new List<ulong>();
-                StartOfRoundPatch.SyncAlreadyHeldObjectsServerRpcCalls = new List<ulong>();
+                PatchHelper.ResetSessionCaches();
+                if (GameNetworkManager.Instance != null && !GameNetworkManager.Instance.disableSteam && Steamworks.SteamClient.IsValid)
+                {
+                    PatchHelper.ConnectionIdtoSteamIdMap[0] = Steamworks.SteamClient.SteamId;
+                }
+                HUDManagerRoundSyncPatch.SyncAllPlayerLevelsServerRpcCalls.Clear();
+                StartOfRoundPatch.SyncShipUnlockablesServerRpcCalls.Clear();
+                StartOfRoundPatch.SyncAlreadyHeldObjectsServerRpcCalls.Clear();
+                StartOfRoundPatch.CallPlayerHasRevivedServerRpc.Clear();
+                StartOfRoundPatch.CallPlayerLoadedServerRpc.Clear();
+                RoundManagerPatch.CallFinishedGeneratingLevelServerRpc.Clear();
+                AntiCheat.Patches.Features.KeepItemTp.ShipTeleporterPatch.playerObjToItemIdsMap.Clear();
             }
         }
     }

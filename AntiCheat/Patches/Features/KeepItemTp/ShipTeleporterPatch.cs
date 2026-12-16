@@ -127,7 +127,7 @@ namespace AntiCheat.Patches.Features.KeepItemTp
 
             if (!sawTeleportState || player == null)
             {
-                AntiCheatPlugin.LogInfo($"[Check] teleport state not observed: {player.playerUsername}");
+                AntiCheatPlugin.LogInfo($"[Check] teleport state not observed: {player?.playerUsername}");
                 yield break;
             }
 
@@ -142,7 +142,7 @@ namespace AntiCheat.Patches.Features.KeepItemTp
             var items = GetRemainingCachedItems(player);
             AntiCheatPlugin.LogInfo($"[Check] player={player.playerUsername}, items={items.Count}");
 
-            if (items.Count > 0)
+            if (items.Count > 0 && PluginConfig.KeepItemTp.Enable)
             {
                 AntiCheatPlugin.ShowMessage(
                     PatchHelper.locale.Msg_GetString("KeepItemTp",
@@ -153,6 +153,10 @@ namespace AntiCheat.Patches.Features.KeepItemTp
                         }
                     )
                 );
+                if (PluginConfig.KeepItemTp.Kick)
+                {
+                    PatchHelper.KickPlayer(player);
+                }
             }
 
             cachedIds.Clear();

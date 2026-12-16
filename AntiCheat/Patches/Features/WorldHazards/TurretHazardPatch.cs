@@ -20,7 +20,7 @@ namespace AntiCheat.Patches
             {
                 if (PluginConfig.Turret.Enable)
                 {
-                    var item = player.ItemSlots[player.currentItemSlot];
+                    var item = PatchHelper.GetCurrentSlotItem(player);
                     if (item != null && (PatchHelper.isShovel(item) || PatchHelper.isKnife(item)))
                     {
                         var turret = (Turret)target;

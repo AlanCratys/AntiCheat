@@ -2,7 +2,6 @@ using HarmonyLib;
 
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Text;
 
 using Unity.Netcode;
@@ -23,14 +22,21 @@ namespace AntiCheat.Patches
         [HarmonyPatch("__rpc_handler_682230258")]
         public static bool SyncAlreadyHeldObjectsServerRpc(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
         {
-            var steamId = PatchHelper.ConnectionIdtoSteamIdMap[PatchHelper.ClientIdToTransportId(rpcParams.Server.Receive.SenderClientId)];
-            AntiCheatPlugin.LogInfo($"StartOfRound.SyncShipUnlockablesServerRpc:{steamId}|32");
+            var sender = PatchHelper.GetSenderClientId(rpcParams);
+            ulong steamId = sender;
+            if (!GameNetworkManager.Instance.disableSteam &&
+                !PatchHelper.ConnectionIdtoSteamIdMap.TryGetValue(PatchHelper.ClientIdToTransportId(sender), out steamId))
+            {
+                AntiCheatPlugin.LogInfo("Held object sync before Steam identity registration");
+                return sender == 0;
+            }
+            AntiCheatPlugin.LogInfo($"StartOfRound.SyncAlreadyHeldObjectsServerRpc:{steamId}|32");
             if (SyncAlreadyHeldObjectsServerRpcCalls.Contains(steamId))
             {
-                AntiCheatPlugin.LogInfo($"StartOfRound.SyncShipUnlockablesServerRpc:{steamId}|36");
+                AntiCheatPlugin.LogInfo($"StartOfRound.SyncAlreadyHeldObjectsServerRpc:{steamId}|36");
                 return false;
             }
-            AntiCheatPlugin.LogInfo($"StartOfRound.SyncShipUnlockablesServerRpc:{steamId}|39");
+            AntiCheatPlugin.LogInfo($"StartOfRound.SyncAlreadyHeldObjectsServerRpc:{steamId}|39");
             SyncAlreadyHeldObjectsServerRpcCalls.Add(steamId);
             return true;
         }
@@ -45,9 +51,9 @@ namespace AntiCheat.Patches
         {
             if (PatchHelper.Check(rpcParams, out var p))
             {
-                int playersRevived = (int)AccessTools.DeclaredField(typeof(StartOfRound), "playersRevived").GetValue(StartOfRound.Instance);
+                int playersRevived = StartOfRound.Instance.playersRevived;
                 AntiCheatPlugin.LogInfo(p, $"StartOfRound.PlayerHasRevivedServerRpc", $"playersRevived:{(playersRevived + 1)}", $"connectedPlayers:{GameNetworkManager.Instance.connectedPlayers}");
-                CallPlayerHasRevivedServerRpc.Add(p.playerSteamId);
+                CallPlayerHasRevivedServerRpc.Add(PatchHelper.GetPlayerKey(p));
                 if (playersRevived < GameNetworkManager.Instance.connectedPlayers && playersRevived + 5 > GameNetworkManager.Instance.connectedPlayers)
                 {
                     StringBuilder sb = new StringBuilder();
@@ -57,7 +63,7 @@ namespace AntiCheat.Patches
                         {
                             continue;
                         }
-                        if (!CallPlayerHasRevivedServerRpc.Contains(item.playerSteamId))
+                        if (!CallPlayerHasRevivedServerRpc.Contains(PatchHelper.GetPlayerKey(item)))
                         {
                             sb.Append(item.playerUsername + "||");
                         }
@@ -79,12 +85,10 @@ namespace AntiCheat.Patches
 
         [HarmonyPostfix]
         [HarmonyPatch("StartGame")]
-        public static void StartGame()
+        public static void StartGame(bool __runOriginal)
         {
-            if (File.Exists("AntiCheat.log"))
-            {
-                File.Delete("AntiCheat.log");
-            }
+            if (!__runOriginal) return;
+            AntiCheatPlugin.EndWindow();
         }
 
 
@@ -96,7 +100,7 @@ namespace AntiCheat.Patches
             {
                 int fullyLoadedPlayers = StartOfRound.Instance.fullyLoadedPlayers.Count;
                 AntiCheatPlugin.LogInfo(p, $"StartOfRound.PlayerLoadedServerRpc", $"fullyLoadedPlayers:{(fullyLoadedPlayers + 1)}", $"connectedPlayers:{GameNetworkManager.Instance.connectedPlayers}");
-                CallPlayerLoadedServerRpc.Add(p.playerSteamId);
+                CallPlayerLoadedServerRpc.Add(PatchHelper.GetPlayerKey(p));
                 if (fullyLoadedPlayers < GameNetworkManager.Instance.connectedPlayers && fullyLoadedPlayers + 5 > GameNetworkManager.Instance.connectedPlayers)
                 {
                     StringBuilder sb = new StringBuilder();
@@ -106,7 +110,7 @@ namespace AntiCheat.Patches
                         {
                             continue;
                         }
-                        if (!CallPlayerLoadedServerRpc.Contains(item.playerSteamId))
+                        if (!CallPlayerLoadedServerRpc.Contains(PatchHelper.GetPlayerKey(item)))
                         {
                             sb.Append(item.playerUsername + "||");
                         }
@@ -135,13 +139,13 @@ namespace AntiCheat.Patches
             if (PatchHelper.Check(rpcParams, out var p))
             {
                 AntiCheatPlugin.LogInfo(p, $"StartOfRound.SyncShipUnlockablesServerRpc", "140");
-                if (SyncShipUnlockablesServerRpcCalls.Contains(p.playerSteamId))
+                if (SyncShipUnlockablesServerRpcCalls.Contains(PatchHelper.GetPlayerKey(p)))
                 {
                     AntiCheatPlugin.LogInfo(p, $"StartOfRound.SyncShipUnlockablesServerRpc", "144");
                     return false;
                 }
                 AntiCheatPlugin.LogInfo(p, $"StartOfRound.SyncShipUnlockablesServerRpc", "146");
-                SyncShipUnlockablesServerRpcCalls.Add(p.playerSteamId);
+                SyncShipUnlockablesServerRpcCalls.Add(PatchHelper.GetPlayerKey(p));
                 return true;
             }
             else if (p == null)

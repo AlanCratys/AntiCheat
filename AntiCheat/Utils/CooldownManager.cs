@@ -1,51 +1,63 @@
-﻿using GameNetcodeStuff;
+using GameNetcodeStuff;
 
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Text;
-
-using UnityEngine;
+using System.Diagnostics;
 
 namespace AntiCheat.Utils
 {
     public static class CooldownManager
     {
         private static readonly Dictionary<string, CooldownData> cooldownGroups = new Dictionary<string, CooldownData>();
+        private static readonly double InvFrequency = 1.0 / Stopwatch.Frequency;
+
+        internal static Func<double> Clock = () => Stopwatch.GetTimestamp() * InvFrequency;
 
         public static void Reset()
         {
             cooldownGroups.Clear();
         }
 
+        public static void ClearExpirations()
+        {
+            foreach (var kv in cooldownGroups)
+            {
+                kv.Value.Expirations.Clear();
+            }
+        }
+
         public static void RegisterCooldownGroup(string groupName, Func<bool> isEnabled, Func<float> getCooldown)
         {
-            cooldownGroups.Add(groupName, new CooldownData
+            cooldownGroups[groupName] = new CooldownData
             {
                 IsEnabled = isEnabled,
                 GetCooldown = getCooldown,
-                CooldownList = new List<ulong>()
-            });
-        }
-
-        public static IEnumerator HandleCooldown(string groupName, ulong playerId)
-        {
-            var data = cooldownGroups[groupName];
-            data.CooldownList.Add(playerId);
-
-            yield return new WaitForSeconds(data.GetCooldown());
-
-            data.CooldownList.Remove(playerId);
+                Expirations = new Dictionary<ulong, double>(8)
+            };
         }
 
         public static bool CheckCooldown(string groupName, PlayerControllerB player)
         {
-            var data = cooldownGroups[groupName];
-            if (!data.IsEnabled() || data.GetCooldown() <= 0)
+            if (!cooldownGroups.TryGetValue(groupName, out var data))
+            {
                 return true;
-            if (data.CooldownList.Contains(player.playerSteamId))
+            }
+            if (!data.IsEnabled())
+            {
+                return true;
+            }
+            float cooldown = data.GetCooldown();
+            if (cooldown <= 0f)
+            {
+                return true;
+            }
+            var id = AntiCheat.Patches.PatchHelper.GetPlayerKey(player);
+            double now = Clock();
+            if (data.Expirations.TryGetValue(id, out double expiresAt) && now < expiresAt)
+            {
                 return false;
-            player.StartCoroutine(HandleCooldown(groupName, player.playerSteamId));
+            }
+            data.Expirations[id] = now + cooldown;
             return true;
         }
 
@@ -53,7 +65,7 @@ namespace AntiCheat.Utils
         {
             public Func<bool> IsEnabled;
             public Func<float> GetCooldown;
-            public List<ulong> CooldownList;
+            public Dictionary<ulong, double> Expirations;
         }
     }
 }

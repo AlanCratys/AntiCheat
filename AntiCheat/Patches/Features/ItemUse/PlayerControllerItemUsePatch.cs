@@ -19,17 +19,26 @@ namespace AntiCheat.Patches
         {
             if (Check(rpcParams, out var player))
             {
+                if (target != player)
+                {
+                    LogInfo(player, "PlayerControllerB.DespawnHeldObjectServerRpc rejected", "target != sender");
+                    return false;
+                }
                 if (PluginConfig.DespawnItem.Value)
                 {
-                    LogInfo(player, "PlayerControllerB.DespawnHeldObjectServerRpc", $"itemName:{player.currentlyHeldObjectServer.itemProperties.itemName}");
-                    if (player.currentlyHeldObjectServer != null &&
-                        !(player.currentlyHeldObjectServer is GiftBoxItem) &&
-                        !(player.currentlyHeldObjectServer is KeyItem))
+                    var held = player.currentlyHeldObjectServer;
+                    if (held == null)
+                    {
+                        LogInfo(player, "PlayerControllerB.DespawnHeldObjectServerRpc rejected", "no held item");
+                        return false;
+                    }
+                    LogInfo(player, "PlayerControllerB.DespawnHeldObjectServerRpc", $"itemName:{held.itemProperties?.itemName}");
+                    if (!(held is GiftBoxItem) && !(held is KeyItem))
                     {
                         ShowMessage(locale.Msg_GetString("DespawnItem", new System.Collections.Generic.Dictionary<string, string>()
                         {
                             { "{player}", player.playerUsername },
-                            { "{item}", player.currentlyHeldObjectServer.itemProperties.itemName }
+                            { "{item}", held.itemProperties?.itemName ?? held.name }
                         }));
                         if (PluginConfig.DespawnItem2.Value)
                         {

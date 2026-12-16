@@ -20,20 +20,25 @@ namespace AntiCheat.Patches
         {
             if (PatchHelper.Check(rpcParams, out var p))
             {
-
+                ulong key = PatchHelper.GetPlayerKey(p);
+                if (CallFinishedGeneratingLevelServerRpc.Contains(key))
+                {
+                    AntiCheatPlugin.LogInfo(p, "RoundManager.FinishedGeneratingLevelServerRpc rejected", "duplicate");
+                    return false;
+                }
                 int playersFinishedGeneratingFloorCount = (RoundManager.Instance.playersFinishedGeneratingFloor.Count + 1);
                 AntiCheatPlugin.LogInfo(p, $"RoundManager.FinishedGeneratingLevelServerRpc", $"playersFinishedGeneratingFloor:{playersFinishedGeneratingFloorCount}", $"connectedPlayers:{GameNetworkManager.Instance.connectedPlayers}");
-                CallFinishedGeneratingLevelServerRpc.Add(p.playerSteamId);
+                CallFinishedGeneratingLevelServerRpc.Add(key);
                 if (playersFinishedGeneratingFloorCount < GameNetworkManager.Instance.connectedPlayers && playersFinishedGeneratingFloorCount + 5 > GameNetworkManager.Instance.connectedPlayers)
                 {
                     StringBuilder sb = new StringBuilder();
                     foreach (var item in StartOfRound.Instance.allPlayerScripts)
                     {
-                        if (!item.isPlayerControlled || item.isHostPlayerObject)
+                        if (item == null || !item.isPlayerControlled || item.isHostPlayerObject)
                         {
                             continue;
                         }
-                        if (!CallFinishedGeneratingLevelServerRpc.Contains(item.playerSteamId))
+                        if (!CallFinishedGeneratingLevelServerRpc.Contains(PatchHelper.GetPlayerKey(item)))
                         {
                             sb.Append(item.playerUsername + "||");
                         }
@@ -46,7 +51,7 @@ namespace AntiCheat.Patches
                 if (playersFinishedGeneratingFloorCount == GameNetworkManager.Instance.connectedPlayers)
                 {
                     AntiCheatPlugin.LogInfo($"FinishedGeneratingLevelServerRpc All Players Loaded");
-                    CallFinishedGeneratingLevelServerRpc = new List<ulong>();
+                    CallFinishedGeneratingLevelServerRpc.Clear();
                 }
             }
             return true;

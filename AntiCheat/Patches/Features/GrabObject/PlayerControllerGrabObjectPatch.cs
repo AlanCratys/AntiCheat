@@ -72,18 +72,34 @@ namespace AntiCheat.Patches
                                     hasJetpack = true;
                                 }
                             }
+                            if (player.ItemOnlySlot != null)
+                            {
+                                if (player.ItemOnlySlot.itemProperties.twoHanded)
+                                {
+                                    hasTwoHanded = true;
+                                }
+                                else if (player.ItemOnlySlot is JetpackItem)
+                                {
+                                    hasJetpack = true;
+                                }
+                            }
                             if (player.ItemOnlySlot == null && grabbable != null && !grabbable.itemProperties.isScrap && !grabbable.itemProperties.twoHanded && !grabbable.itemProperties.disallowUtilitySlot)
                             {
                                 allSlotsFull = false;
                             }
-                            LogInfo(player, "PlayerControllerB.GrabObjectServerRpc", $"itemName:{grabbable.itemProperties.itemName}", $"heldByPlayerOnServer:{(grabbable.heldByPlayerOnServer ? grabbable.playerHeldBy?.playerUsername : "false")}", $"Distance:{Vector3.Distance(player.transform.position, grabbable.transform.position)}");
+                            if (AntiCheatPlugin.IsLogEnabled)
+                            {
+                                LogInfo(player, "PlayerControllerB.GrabObjectServerRpc", $"itemName:{grabbable.itemProperties.itemName}", $"heldByPlayerOnServer:{(grabbable.heldByPlayerOnServer ? grabbable.playerHeldBy?.playerUsername : "false")}", $"Distance:{Vector3.Distance(player.transform.position, grabbable.transform.position)}");
+                            }
+                            if (grabbable.heldByPlayerOnServer && grabbable.playerHeldBy != null && grabbable.playerHeldBy != player)
+                            {
+                                LogInfo(player, "GrabObjectServerRpc rejected", $"item held by {grabbable.playerHeldBy.playerUsername}");
+                                ForceCancelGrab(target);
+                                return false;
+                            }
                             bool ban = false;
 
-                            GrabbableObject currentSlotItem = null;
-                            if (player.currentItemSlot >= 0 && player.currentItemSlot < player.ItemSlots.Length)
-                            {
-                                currentSlotItem = player.ItemSlots[player.currentItemSlot];
-                            }
+                            GrabbableObject currentSlotItem = GetCurrentSlotItem(player);
 
                             var holdingTwoHanded =
                                 (player.currentlyHeldObjectServer != null && player.currentlyHeldObjectServer.itemProperties.twoHanded) ||
@@ -148,7 +164,7 @@ namespace AntiCheat.Patches
                                 return false;
                             }
 
-                            if (Vector3.Distance(grabbable.transform.position, player.serverPlayerPosition) > 100 &&
+                            if ((grabbable.transform.position - player.serverPlayerPosition).sqrMagnitude > 10000f &&
                                 !StartOfRound.Instance.shipIsLeaving &&
                                 StartOfRound.Instance.shipHasLanded)
                             {
@@ -186,17 +202,22 @@ namespace AntiCheat.Patches
             return true;
         }
 
+        private static readonly FieldInfo RpcExecStageField =
+            typeof(NetworkBehaviour).GetField("__rpc_exec_stage", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        private static readonly MethodInfo GrabObjectServerRpcMethod =
+            typeof(PlayerControllerB).GetMethod("GrabObjectServerRpc", BindingFlags.NonPublic | BindingFlags.Instance);
+
         private static void ForceCancelGrab(NetworkBehaviour target)
         {
-            FieldInfo rpcExecStage = typeof(NetworkBehaviour).GetField("__rpc_exec_stage", BindingFlags.NonPublic | BindingFlags.Instance);
-            rpcExecStage.SetValue(target, 1);
-            typeof(PlayerControllerB).GetMethod("GrabObjectServerRpc", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(
+            RpcExecStageField?.SetValue(target, 1);
+            GrabObjectServerRpcMethod?.Invoke(
                 (PlayerControllerB)target,
                 new object[]
                 {
                     default(NetworkObjectReference)
                 });
-            rpcExecStage.SetValue(target, 0);
+            RpcExecStageField?.SetValue(target, 0);
         }
     }
 }

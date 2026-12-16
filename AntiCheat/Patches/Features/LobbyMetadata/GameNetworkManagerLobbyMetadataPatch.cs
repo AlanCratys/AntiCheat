@@ -15,12 +15,13 @@ namespace AntiCheat.Patches
         [HarmonyWrapSafe]
         public static void StartHost()
         {
-            if (string.IsNullOrWhiteSpace(PluginConfig.Prefix.Value))
+            if (GameNetworkManager.Instance.disableSteam || string.IsNullOrWhiteSpace(PluginConfig.Prefix.Value))
             {
                 return;
             }
 
             var setting = GameNetworkManager.Instance.lobbyHostSettings;
+            if (setting?.lobbyName == null) return;
             string rawText = setting.lobbyName
                 .Replace('【', '[')
                 .Replace('】', ']')

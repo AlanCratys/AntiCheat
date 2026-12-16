@@ -22,8 +22,8 @@ namespace AntiCheat.Patches
             ByteUnpacker.ReadValueBitPacked(reader, out int logId);
             reader.Seek(0);
 
-            var terminal = UnityEngine.Object.FindObjectOfType<Terminal>();
-            return logId < terminal.logEntryFiles.Count && logId > 0;
+            var terminal = PatchHelper.terminal;
+            return terminal != null && logId < terminal.logEntryFiles.Count && logId > 0;
         }
 
         [HarmonyPrefix]
@@ -45,8 +45,8 @@ namespace AntiCheat.Patches
             ByteUnpacker.ReadValueBitPacked(reader, out int enemyId);
             reader.Seek(0);
 
-            var terminal = UnityEngine.Object.FindObjectOfType<Terminal>();
-            if (enemyId >= terminal.enemyFiles.Count || enemyId <= 0)
+            var terminal = PatchHelper.terminal;
+            if (terminal == null || enemyId >= terminal.enemyFiles.Count || enemyId <= 0)
             {
                 return false;
             }

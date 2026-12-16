@@ -16,10 +16,28 @@ namespace AntiCheat.Patches
             {
                 return player != null;
             }
+            if (player.isPlayerDead)
+            {
+                PatchHelper.LogInfo(player, "HUDManager.UseSignalTranslatorServerRpc rejected", "dead player");
+                return false;
+            }
 
             if (PluginConfig.RemoteTerminal.Enable &&
                 !PatchHelper.CheckRemoteTerminal(player, "HUDManager.UseSignalTranslatorServerRpc"))
             {
+                return false;
+            }
+
+            reader.ReadValueSafe(out bool hasMsg, default);
+            string msg = null;
+            if (hasMsg)
+            {
+                reader.ReadValueSafe(out msg, false);
+            }
+            reader.Seek(0);
+            if (string.IsNullOrEmpty(msg) || msg.Length > 24 || msg.Contains("<") || msg.Contains("\n") || msg.Contains("\r"))
+            {
+                PatchHelper.LogInfo(player, "HUDManager.UseSignalTranslatorServerRpc rejected", $"invalid msg len={msg?.Length ?? 0}");
                 return false;
             }
 

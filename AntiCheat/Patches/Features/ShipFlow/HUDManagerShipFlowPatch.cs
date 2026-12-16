@@ -13,25 +13,40 @@ namespace AntiCheat.Patches
         [HarmonyWrapSafe]
         public static void Update()
         {
-            if (!StartOfRound.Instance.IsHost)
+            var sor = StartOfRound.Instance;
+            if (sor == null || !sor.IsHost)
             {
                 return;
             }
-            if (GameNetworkManager.Instance == null || GameNetworkManager.Instance.localPlayerController == null)
+            var gnm = GameNetworkManager.Instance;
+            if (gnm == null || gnm.localPlayerController == null || !gnm.localPlayerController.isPlayerDead)
             {
                 return;
             }
-            if (StartOfRound.Instance.shipIsLeaving || !StartOfRound.Instance.currentLevel.planetHasTime)
+            if (sor.shipIsLeaving || sor.currentLevel == null || !sor.currentLevel.planetHasTime)
             {
                 return;
             }
-            if (PluginConfig.ShipSetting_OnlyOneVote.Value &&
-                !TimeOfDay.Instance.shipLeavingAlertCalled &&
-                GameNetworkManager.Instance.localPlayerController.isPlayerDead &&
-                !string.IsNullOrEmpty(HUDManager.Instance.holdButtonToEndGameEarlyVotesText.text))
+            if (!PluginConfig.ShipSetting_OnlyOneVote.Value ||
+                TimeOfDay.Instance == null ||
+                TimeOfDay.Instance.shipLeavingAlertCalled ||
+                HUDManager.Instance == null ||
+                HUDManager.Instance.holdButtonToEndGameEarlyVotesText == null)
             {
-                HUDManager.Instance.holdButtonToEndGameEarlyVotesText.text +=
-                    Environment.NewLine + PatchHelper.locale.Msg_GetString("vote");
+                return;
+            }
+
+            var currentText = HUDManager.Instance.holdButtonToEndGameEarlyVotesText.text;
+            if (string.IsNullOrEmpty(currentText))
+            {
+                return;
+            }
+
+            var voteSuffix = PatchHelper.locale.Msg_GetString("vote");
+            if (!string.IsNullOrEmpty(voteSuffix) && !currentText.Contains(voteSuffix))
+            {
+                HUDManager.Instance.holdButtonToEndGameEarlyVotesText.text =
+                    currentText + Environment.NewLine + voteSuffix;
             }
         }
     }

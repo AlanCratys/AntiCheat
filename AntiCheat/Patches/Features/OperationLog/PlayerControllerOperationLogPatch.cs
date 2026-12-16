@@ -18,6 +18,11 @@ namespace AntiCheat.Patches
             {
                 return player != null;
             }
+            if (target != player)
+            {
+                AntiCheatPlugin.LogInfo(player, "PlayerControllerB.DropAllHeldItemsRpc rejected", "wrong target");
+                return false;
+            }
             AntiCheatPlugin.LogInfo(player, "PlayerControllerB.DropAllHeldItemsRpc");
             return true;
         }

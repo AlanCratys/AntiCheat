@@ -64,10 +64,19 @@ namespace AntiCheat.Patches
                     reader.ReadValueSafe(out NetworkObjectReference netObjectRef, default);
                     ByteUnpacker.ReadValueBitPacked(reader, out int playerWhoAdded);
                     reader.Seek(0);
+                    var bag = target as BeltBagItem;
+                    if (bag == null || bag.playerHeldBy != p || playerWhoAdded != (int)p.playerClientId)
+                    {
+                        LogInfo(p, "BeltBagItem.TryAddObjectToBagServerRpc rejected", $"heldBy={bag?.playerHeldBy?.playerUsername} who={playerWhoAdded}");
+                        return false;
+                    }
                     if (netObjectRef.TryGet(out NetworkObject networkObject, null))
                     {
                         GrabbableObject component = networkObject.GetComponent<GrabbableObject>();
-                        if (!component.itemProperties.isScrap && !component.isHeld && !component.isHeldByEnemy && component.itemProperties.itemId != 123984 && component.itemProperties.itemId != 819501)
+                        if (component == null) return false;
+                        if (!component.isHeld && !component.isHeldByEnemy &&
+                            (AntiCheatPlugin.IsPluginInstalled("mattymatty.BagConfig") ||
+                             (!component.itemProperties.isScrap && component.itemProperties.itemId != 123984 && component.itemProperties.itemId != 819501)))
                         {
                             return true;
                         }
@@ -90,6 +99,38 @@ namespace AntiCheat.Patches
             }
             else if (p == null)
             {
+                return false;
+            }
+            return true;
+        }
+
+        [HarmonyPatch("__rpc_handler_4159001947")]
+        [HarmonyPrefix]
+        [HarmonyWrapSafe]
+        public static bool RemoveFromBagServerRpc(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
+        {
+            if (!Check(rpcParams, out var p)) return p != null;
+            var bag = target as BeltBagItem;
+            if (bag == null || (bag.isHeld && bag.playerHeldBy != null && bag.playerHeldBy != p) ||
+                (!bag.isHeld && (p.transform.position - bag.transform.position).sqrMagnitude > 64f))
+            {
+                LogInfo(p, "BeltBagItem.RemoveFromBagServerRpc rejected", $"heldBy={bag?.playerHeldBy?.playerUsername}");
+                return false;
+            }
+            return true;
+        }
+
+        [HarmonyPatch("__rpc_handler_622177509")]
+        [HarmonyPrefix]
+        [HarmonyWrapSafe]
+        public static bool GrabItemInBagServerRpc(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
+        {
+            if (!Check(rpcParams, out var p)) return p != null;
+            var bag = target as BeltBagItem;
+            if (bag == null || (bag.isHeld && bag.playerHeldBy != null && bag.playerHeldBy != p) ||
+                (!bag.isHeld && (p.transform.position - bag.transform.position).sqrMagnitude > 64f))
+            {
+                LogInfo(p, "BeltBagItem.GrabItemInBagServerRpc rejected", $"heldBy={bag?.playerHeldBy?.playerUsername}");
                 return false;
             }
             return true;

@@ -52,19 +52,42 @@ namespace AntiCheat.Patches
         [HarmonyWrapSafe]
         public static bool __rpc_handler_1430497838(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
         {
-            if (Check(rpcParams, out var p) || StartOfRound.Instance.IsHost)
+            if (Check(rpcParams, out var p) || (p != null && StartOfRound.Instance.IsHost))
             {
                 ByteUnpacker.ReadValueBitPacked(reader, out int playerNum);
                 reader.Seek(0);
-                if (playerNum == (int)p.playerClientId)
+                var trigger = target as InteractTrigger;
+                var terminalTrigger = terminal?.terminalTrigger;
+                bool isTerminal = terminalTrigger != null && trigger != null && terminalTrigger.GetInstanceID() == trigger.GetInstanceID();
+                if (!p.isHostPlayerObject)
                 {
-
-                    var terminalTrigger = (InteractTrigger)AccessTools.DeclaredField(typeof(Terminal), "terminalTrigger").GetValue(terminal);
-                    if (terminalTrigger.GetInstanceID() == ((InteractTrigger)target).GetInstanceID())
+                    if (playerNum != (int)p.playerClientId)
                     {
-                        whoUseTerminal = p;
-                        LogInfo($"player {p.playerUsername} use Terminal");
+                        LogInfo(p, "InteractTrigger.UpdateUsedByPlayerServerRpc rejected", $"spoofed playerNum={playerNum}");
+                        return false;
                     }
+                    if (isTerminal && PluginConfig.RemoteTerminal.Value)
+                    {
+                        float distSq = (p.transform.position - terminalTrigger.transform.position).sqrMagnitude;
+                        if (p.isPlayerDead || distSq > 64f)
+                        {
+                            LogInfo(p, "InteractTrigger.UpdateUsedByPlayerServerRpc rejected", $"remote terminal hijack dead={p.isPlayerDead} dist={Mathf.Sqrt(distSq):F1}");
+                            ShowMessage(locale.Msg_GetString("RemoteTerminal", new Dictionary<string, string>() {
+                                { "{player}", p.playerUsername }
+                            }));
+                            if (PluginConfig.RemoteTerminal2.Value)
+                            {
+                                KickPlayer(p);
+                            }
+                            return false;
+                        }
+                    }
+                }
+                if (playerNum == (int)p.playerClientId && isTerminal)
+                {
+                    lastWhoUseTerminal = default;
+                    whoUseTerminal = p;
+                    LogInfo($"player {p.playerUsername} use Terminal");
                 }
             }
             else if (p == null)
@@ -80,10 +103,15 @@ namespace AntiCheat.Patches
         [HarmonyWrapSafe]
         public static bool __rpc_handler_880620475(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
         {
-            if (Check(rpcParams, out var p) || StartOfRound.Instance.IsHost)
+            if (Check(rpcParams, out var p) || (p != null && StartOfRound.Instance.IsHost))
             {
                 ByteUnpacker.ReadValueBitPacked(reader, out int playerNum);
                 reader.Seek(0);
+                if (!p.isHostPlayerObject && playerNum != (int)p.playerClientId)
+                {
+                    LogInfo(p, "InteractTrigger.StopUsingServerRpc rejected", $"spoofed playerNum={playerNum}");
+                    return false;
+                }
                 if (playerNum == (int)p.playerClientId)
                 {
                     if (p.isPlayerDead)
@@ -91,10 +119,11 @@ namespace AntiCheat.Patches
                         LogInfo($"player {p.playerUsername} death can't use terminal");
                         return false;
                     }
-                    var terminalTrigger = (InteractTrigger)AccessTools.DeclaredField(typeof(Terminal), "terminalTrigger").GetValue(terminal);
-                    if (terminalTrigger.GetInstanceID() == ((InteractTrigger)target).GetInstanceID())
+                    var terminalTrigger = terminal?.terminalTrigger;
+                    if (terminalTrigger != null && terminalTrigger.GetInstanceID() == ((InteractTrigger)target).GetInstanceID())
                     {
-                        lastWhoUseTerminal = new KeyValuePair<DateTime, ulong>(DateTime.Now, p.playerSteamId);
+                        if (whoUseTerminal != p) return true;
+                        lastWhoUseTerminal = new KeyValuePair<DateTime, ulong>(DateTime.Now, p.actualClientId);
                         whoUseTerminal = null;
                         LogInfo($"player {p.playerUsername} stop use Terminal");
                     }

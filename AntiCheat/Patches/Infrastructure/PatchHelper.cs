@@ -46,8 +46,18 @@ namespace AntiCheat.Patches
 
         public static List<ulong> jcs = new List<ulong>();
 
-        public static Dictionary<ulong, List<string>> czcd = new Dictionary<ulong, List<string>>();
-        public static Dictionary<ulong, List<string>> sdqcd = new Dictionary<ulong, List<string>>();
+        public struct RateCounter
+        {
+            public long Second;
+            public int Count;
+        }
+
+        public static Dictionary<ulong, RateCounter> weaponRateLimits = new Dictionary<ulong, RateCounter>(8);
+        public static Dictionary<ulong, RateCounter> shotgunRateLimits = new Dictionary<ulong, RateCounter>(8);
+        public static Dictionary<ulong, RateCounter> pvpRateLimits = new Dictionary<ulong, RateCounter>(8);
+        private static readonly Dictionary<ulong, PlayerControllerB> _playerByClientId = new Dictionary<ulong, PlayerControllerB>(16);
+        private static VehicleController _cachedVehicle;
+        private static float _nextVehicleLookupTime;
 
         public static Dictionary<uint, ulong> ConnectionIdtoSteamIdMap { get; set; } = new Dictionary<uint, ulong>();
 
@@ -59,11 +69,102 @@ namespace AntiCheat.Patches
 
         public static Dictionary<string, List<ulong>> rpcs { get; set; } = new Dictionary<string, List<ulong>>();
 
-        internal static Dictionary<ulong, List<(Vector3 pos, float time)>> recentPlayerPositions = new Dictionary<ulong, List<(Vector3 pos, float time)>>();
+        internal static Dictionary<ulong, Queue<(Vector3 pos, float time)>> recentPlayerPositions = new Dictionary<ulong, Queue<(Vector3 pos, float time)>>();
 
         public static void LogInfo(string info) => AntiCheatPlugin.LogInfo(info);
 
+        public static void LogInfo(PlayerControllerB p, string rpc) => AntiCheatPlugin.LogInfo(p, rpc);
+
+        public static void LogInfo(PlayerControllerB p, string rpc, string a1) => AntiCheatPlugin.LogInfo(p, rpc, a1);
+
+        public static void LogInfo(PlayerControllerB p, string rpc, string a1, string a2) => AntiCheatPlugin.LogInfo(p, rpc, a1, a2);
+
         public static void LogInfo(PlayerControllerB p, string rpc, params object[] param) => AntiCheatPlugin.LogInfo(p, rpc, param);
+
+        public static void InvalidatePlayerCache(ulong clientId)
+        {
+            _playerByClientId.Remove(clientId);
+        }
+
+        public static void ResetSessionCaches()
+        {
+            _playerByClientId.Clear();
+            explosions.Clear();
+            recentPlayerPositions.Clear();
+            whoUseTerminal = null;
+            lastWhoUseTerminal = default;
+            ConnectionIdtoSteamIdMap.Clear();
+            jcs.Clear();
+            weaponRateLimits.Clear();
+            shotgunRateLimits.Clear();
+            pvpRateLimits.Clear();
+            ClingTime.Clear();
+            ReloadGun.Clear();
+            mjs.Clear();
+            bypassHit.Clear();
+            bypassKill.Clear();
+            lastDriver = null;
+            _cachedVehicle = null;
+            _nextVehicleLookupTime = 0f;
+            PlayerControllerMovementPatch.Reset();
+            PlayerControllerThrowObjectPatch.Reset();
+            CooldownManager.ClearExpirations();
+        }
+
+        internal static bool HasInventoryWeapon(PlayerControllerB player, bool includeKnife)
+        {
+            if (player == null) return false;
+            var slots = player.ItemSlots;
+            if (slots != null)
+            {
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    var item = slots[i];
+                    if (item != null && (item is Shovel || (includeKnife && item is KnifeItem)))
+                        return true;
+                }
+            }
+            var only = player.ItemOnlySlot;
+            return only != null && (only is Shovel || (includeKnife && only is KnifeItem));
+        }
+
+        internal static VehicleController GetVehicleController()
+        {
+            var attached = StartOfRound.Instance?.attachedVehicle;
+            if (attached != null)
+            {
+                _cachedVehicle = attached;
+                return attached;
+            }
+            if (_cachedVehicle != null)
+            {
+                return _cachedVehicle;
+            }
+            float now = Time.realtimeSinceStartup;
+            if (now >= _nextVehicleLookupTime)
+            {
+                _nextVehicleLookupTime = now + 2f;
+                _cachedVehicle = UnityEngine.Object.FindFirstObjectByType<VehicleController>(FindObjectsInactive.Exclude);
+            }
+            return _cachedVehicle;
+        }
+
+        internal static bool CheckRateLimit(Dictionary<ulong, RateCounter> table, ulong id, int maxPerSecond)
+        {
+            long sec = System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency;
+            if (table.TryGetValue(id, out var rc) && rc.Second == sec)
+            {
+                if (rc.Count >= maxPerSecond)
+                {
+                    return false;
+                }
+                rc.Count++;
+                table[id] = rc;
+                return true;
+            }
+            table[id] = new RateCounter { Second = sec, Count = 1 };
+            return true;
+        }
 
         public static void LogError(string info)
         {
@@ -72,8 +173,37 @@ namespace AntiCheat.Patches
                 AntiCheatPlugin.Log.LogError($"{info}");
             }
         }
+        public static ulong GetPlayerKey(PlayerControllerB p)
+        {
+            if (p == null) return 0;
+            if (GameNetworkManager.Instance == null || GameNetworkManager.Instance.disableSteam || p.playerSteamId == 0)
+            {
+                return p.actualClientId;
+            }
+            return p.playerSteamId;
+        }
+
+        public static bool IsFinite(Vector3 v)
+        {
+            return !float.IsNaN(v.x) && !float.IsInfinity(v.x)
+                && !float.IsNaN(v.y) && !float.IsInfinity(v.y)
+                && !float.IsNaN(v.z) && !float.IsInfinity(v.z);
+        }
+
+        public static bool IsFinite(Quaternion q)
+        {
+            return !float.IsNaN(q.x) && !float.IsInfinity(q.x)
+                && !float.IsNaN(q.y) && !float.IsInfinity(q.y)
+                && !float.IsNaN(q.z) && !float.IsInfinity(q.z)
+                && !float.IsNaN(q.w) && !float.IsInfinity(q.w);
+        }
+
         internal static bool CheckDamage(PlayerControllerB p2, PlayerControllerB p, ref int damageAmount)
         {
+            if (p == null || p2 == null)
+            {
+                return false;
+            }
             if (damageAmount == 0)
             {
                 return true;
@@ -83,111 +213,125 @@ namespace AntiCheat.Patches
             {
                 if (PluginConfig.Shovel.Value)
                 {
-                    var distance = Vector3.Distance(p.transform.position, p2.transform.position);
-                    var obj = p.ItemSlots[p.currentItemSlot];
-                    string playerUsername = p.playerUsername;
-                    if (jcs.Contains(p.playerSteamId))
+                    ulong key = GetPlayerKey(p);
+                    float distSq = (p.transform.position - p2.transform.position).sqrMagnitude;
+                    var obj = GetCurrentSlotItem(p);
+                    if (p.isPlayerDead || damageAmount < 0 || damageAmount > 100)
                     {
+                        LogInfo(p, "CheckDamage rejected", $"dead={p.isPlayerDead}", $"dmg={damageAmount}");
+                        ShowMessage(locale.Msg_GetString("Shovel3", new Dictionary<string, string>() {
+                            { "{player}", p.playerUsername },
+                            { "{player2}", p2.playerUsername },
+                            { "{damageAmount}", damageAmount.ToString() }
+                        }));
+                        if (PluginConfig.Shovel2.Value) KickPlayer(p);
                         damageAmount = 0;
-                    }
-                    else if (damageAmount != 20 && obj != null && (isShovel(obj) || isKnife(obj)))
-                    {
-                        if (!jcs.Contains(p.playerSteamId))
-                        {
-                            ShowMessage(locale.Msg_GetString("Shovel", new Dictionary<string, string>() {
-                                { "{player}",p.playerUsername },
-                                { "{player2}",p2.playerUsername },
-                                { "{damageAmount}",damageAmount.ToString() },
-                                { "{item}", isShovel(obj) ? locale.Item_GetString("Shovel") : locale.Item_GetString("Knife") }
-                            }));
-                            jcs.Add(p.playerSteamId);
-                            if (PluginConfig.Shovel2.Value)
-                            {
-                                KickPlayer(p);
-                            }
-                        }
-                        damageAmount = 0;
-                    }
-                    else if (distance > 11 && obj != null && (isShovel(obj) || isKnife(obj)))
-                    {
-                        if (p2.isPlayerDead)
-                        {
-                            return true;
-                        }
-                        if (!jcs.Contains(p.playerSteamId))
-                        {
-                            ShowMessage(locale.Msg_GetString("Shovel2", new Dictionary<string, string>() {
-                                { "{player}",p.playerUsername },
-                                { "{player2}",p2.playerUsername },
-                                { "{distance}",distance.ToString() },
-                                { "{damageAmount}",damageAmount.ToString() },
-                                { "{item}", isShovel(obj) ? locale.Item_GetString("Shovel") : locale.Item_GetString("Knife") }
-                            }));
-                            jcs.Add(p.playerSteamId);
-                            if (PluginConfig.Shovel2.Value)
-                            {
-                                KickPlayer(p);
-                            }
-                        }
-                        damageAmount = 0;
-                    }
-                    else
-                    {
-                        if (ClingTime.ContainsKey(p.playerSteamId) && ClingTime[p.playerSteamId].AddSeconds(5) > DateTime.Now)
-                        {
-                            return true;
-                        }
-                        if (p.ItemSlots.Any(x => isShovel(x)) && damageAmount == 10)
-                        {
-                            return true;
-                        }
-                        //for (int i = 0; i <.Length; i++)
-                        //{
-                        //    LogInfo($"p:{p.playerUsername}|i:{i}|itemName:{p.ItemSlots[i]?.itemProperties?.itemName}");
-                        //}
-                        //LogInfo($"currentItemSlot:{p.currentItemSlot}");
-                        //LogInfo($"currentlyHeldObjectServer:{p.currentlyHeldObjectServer?.itemProperties?.itemName}");
-                        //LogInfo($"obj:{obj}");
-                        //if (!jcs.Contains(p.playerSteamId))
-                        //{
-                        //    if (PluginConfig.Shovel3.Value && (damageAmount == 10 || damageAmount == 20 || damageAmount == 30 || damageAmount == 100))
-                        //    {
-                        //        ShowMessage(locale.Msg_GetString("Shovel3", new Dictionary<string, string>() {
-                        //            { "{player}",p.playerUsername },
-                        //            { "{player2}",p2.playerUsername },
-                        //            { "{damageAmount}",damageAmount.ToString() }
-                        //        }));
-                        //        return true;
-                        //    }
-                        //    else
-                        //    {
-                        //        ShowMessage(locale.Msg_GetString("Shovel3", new Dictionary<string, string>() {
-                        //            { "{player}",p.playerUsername },
-                        //            { "{player2}",p2.playerUsername },
-                        //            { "{damageAmount}",damageAmount.ToString() }
-                        //        }));
-                        //        jcs.Add(p.playerSteamId);
-                        //        if (PluginConfig.Shovel2.Value)
-                        //        {
-                        //            KickPlayer(p);
-                        //        }
-                        //        damageAmount = 0;
-                        //    }
-                        //}
-                    }
-                    if (damageAmount == 0)
-                    {
                         return false;
                     }
-                    else
+                    if (jcs.Contains(key))
+                    {
+                        damageAmount = 0;
+                        return false;
+                    }
+                    if (obj != null && (isShovel(obj) || isKnife(obj)))
+                    {
+                        if (damageAmount != 20)
+                        {
+                            ShowMessage(locale.Msg_GetString("Shovel", new Dictionary<string, string>() {
+                                { "{player}", p.playerUsername },
+                                { "{player2}", p2.playerUsername },
+                                { "{damageAmount}", damageAmount.ToString() },
+                                { "{item}", isShovel(obj) ? locale.Item_GetString("Shovel") : locale.Item_GetString("Knife") }
+                            }));
+                            jcs.Add(key);
+                            if (PluginConfig.Shovel2.Value)
+                            {
+                                KickPlayer(p);
+                            }
+                            damageAmount = 0;
+                            return false;
+                        }
+                        if (distSq > 121f)
+                        {
+                            if (p2.isPlayerDead)
+                            {
+                                return true;
+                            }
+                            float distance = Mathf.Sqrt(distSq);
+                            ShowMessage(locale.Msg_GetString("Shovel2", new Dictionary<string, string>() {
+                                { "{player}", p.playerUsername },
+                                { "{player2}", p2.playerUsername },
+                                { "{distance}", distance.ToString() },
+                                { "{damageAmount}", damageAmount.ToString() },
+                                { "{item}", isShovel(obj) ? locale.Item_GetString("Shovel") : locale.Item_GetString("Knife") }
+                            }));
+                            jcs.Add(key);
+                            if (PluginConfig.Shovel2.Value)
+                            {
+                                KickPlayer(p);
+                            }
+                            damageAmount = 0;
+                            return false;
+                        }
+                        return true;
+                    }
+                    if (obj != null && isGun(obj))
+                    {
+                        if (distSq <= 1225f && damageAmount > 0 && damageAmount <= 100)
+                        {
+                            return true;
+                        }
+                        float distance = Mathf.Sqrt(distSq);
+                        ShowMessage(locale.Msg_GetString("Shovel2", new Dictionary<string, string>() {
+                            { "{player}", p.playerUsername },
+                            { "{player2}", p2.playerUsername },
+                            { "{distance}", distance.ToString() },
+                            { "{damageAmount}", damageAmount.ToString() },
+                            { "{item}", locale.Item_GetString("Shotgun") }
+                        }));
+                        jcs.Add(key);
+                        if (PluginConfig.Shovel2.Value) KickPlayer(p);
+                        damageAmount = 0;
+                        return false;
+                    }
+
+                    // Empty-handed or non-weapon held item
+                    if (ClingTime.TryGetValue(key, out var clingAt) && clingAt.AddSeconds(5) > DateTime.Now && distSq <= 121f)
                     {
                         return true;
                     }
+                    if (HasInventoryWeapon(p, includeKnife: false) && damageAmount == 10 && distSq <= 121f)
+                    {
+                        return true;
+                    }
+                    if (PluginConfig.Shovel3.Value && (damageAmount == 10 || damageAmount == 20) && distSq <= 121f)
+                    {
+                        ShowMessage(locale.Msg_GetString("Shovel3", new Dictionary<string, string>() {
+                            { "{player}", p.playerUsername },
+                            { "{player2}", p2.playerUsername },
+                            { "{damageAmount}", damageAmount.ToString() }
+                        }));
+                        return true;
+                    }
+
+                    ShowMessage(locale.Msg_GetString("Shovel3", new Dictionary<string, string>() {
+                        { "{player}", p.playerUsername },
+                        { "{player2}", p2.playerUsername },
+                        { "{damageAmount}", damageAmount.ToString() }
+                    }));
+                    jcs.Add(key);
+                    if (PluginConfig.Shovel2.Value)
+                    {
+                        KickPlayer(p);
+                    }
+                    damageAmount = 0;
+                    return false;
                 }
             }
             catch (Exception ex)
             {
                 LogInfo($"{ex.ToString()}");
+                return false;
             }
             return true;
         }
@@ -211,6 +355,57 @@ namespace AntiCheat.Patches
             return item is JetpackItem;
         }
 
+        /// <summary>
+        /// V81 utility slot index (PlayerControllerB.ItemOnlySlot).
+        /// </summary>
+        public const int UtilitySlotIndex = 50;
+
+        /// <summary>
+        /// Safely resolves the player's currently selected item, supporting both ItemSlots[0..3]
+        /// and V81's dedicated utility slot (currentItemSlot == 50 -> ItemOnlySlot).
+        /// </summary>
+        public static GrabbableObject GetCurrentSlotItem(PlayerControllerB player)
+        {
+            if (player == null)
+            {
+                return null;
+            }
+            if (player.currentItemSlot == UtilitySlotIndex)
+            {
+                return player.ItemOnlySlot;
+            }
+            if (player.ItemSlots != null && player.currentItemSlot >= 0 && player.currentItemSlot < player.ItemSlots.Length)
+            {
+                return player.ItemSlots[player.currentItemSlot];
+            }
+            return player.currentlyHeldObjectServer;
+        }
+
+        /// <summary>
+        /// Enumerates all items held by the player across ItemSlots and V81's ItemOnlySlot.
+        /// </summary>
+        public static IEnumerable<GrabbableObject> GetAllInventoryItems(PlayerControllerB player)
+        {
+            if (player == null)
+            {
+                yield break;
+            }
+            if (player.ItemSlots != null)
+            {
+                foreach (var item in player.ItemSlots)
+                {
+                    if (item != null)
+                    {
+                        yield return item;
+                    }
+                }
+            }
+            if (player.ItemOnlySlot != null)
+            {
+                yield return player.ItemOnlySlot;
+            }
+        }
+
         public static ulong lastClientId { get; set; }
         public static Terminal terminal
         {
@@ -225,6 +420,34 @@ namespace AntiCheat.Patches
         }
 
         internal static Terminal _terminal { get; set; }
+
+        public static StartMatchLever startMatchLever
+        {
+            get
+            {
+                if (_startMatchLever == null)
+                {
+                    _startMatchLever = UnityEngine.Object.FindAnyObjectByType<StartMatchLever>();
+                }
+                return _startMatchLever;
+            }
+        }
+
+        internal static StartMatchLever _startMatchLever { get; set; }
+
+        public static ShipLights shipLights
+        {
+            get
+            {
+                if (_shipLights == null)
+                {
+                    _shipLights = UnityEngine.Object.FindFirstObjectByType<ShipLights>();
+                }
+                return _shipLights;
+            }
+        }
+
+        internal static ShipLights _shipLights { get; set; }
         public static int Money = -1;
         [HarmonyWrapSafe]
 
@@ -241,7 +464,7 @@ namespace AntiCheat.Patches
                 yield break;
             }
             LogInfo("700");
-            yield return new WaitForSeconds(PluginConfig.RPCReport_Delay.Value / 1000);
+            yield return new WaitForSeconds(PluginConfig.RPCReport_Delay.Value / 1000f);
             LogInfo("702");
             if (__instance.isPlayerDead)
             {
@@ -276,13 +499,29 @@ namespace AntiCheat.Patches
         {
             if (Check(rpcParams, out var p))
             {
-                var e = (EnemyAI)target;
+                var e = target as EnemyAI;
                 ByteUnpacker.ReadValueBitPacked(reader, out int playerId);
                 reader.Seek(0);
-                LogInfo(p, $"{e.GetType()}.KillPlayerServerRpc", $"playerId:{playerId}");
-                if (playerId <= StartOfRound.Instance.allPlayerScripts.Length && StartOfRound.Instance.allPlayerScripts[playerId] != p)
+                LogInfo(p, $"{call}", $"playerId:{playerId}");
+                var players = StartOfRound.Instance?.allPlayerScripts;
+                if (e == null || players == null || playerId < 0 || playerId >= players.Length || players[playerId] != p)
                 {
-                    LogInfo(p, $"{e.GetType()}.KillPlayerServerRpc", $"playerUsername:{StartOfRound.Instance.allPlayerScripts[playerId].playerUsername}");
+                    LogInfo(p, $"{call} rejected", $"spoofed/invalid victim {playerId}");
+                    if (PluginConfig.Enemy.Value)
+                    {
+                        ShowMessage(locale.Msg_GetString("Enemy_SwitchToBehaviour", new Dictionary<string, string>()
+                        {
+                            { "{player}", p.playerUsername }
+                        }));
+                    }
+                    return false;
+                }
+                if (e.isEnemyDead || (p.transform.position - e.transform.position).sqrMagnitude > 400f)
+                {
+                    if (AntiCheatPlugin.IsLogEnabled)
+                    {
+                        LogInfo(p, $"{call} rejected", $"dead={e.isEnemyDead}", $"dist={Vector3.Distance(p.transform.position, e.transform.position):F1}");
+                    }
                     return false;
                 }
                 if (!rpcs.ContainsKey("KillPlayer"))
@@ -323,6 +562,7 @@ namespace AntiCheat.Patches
 
             public int force { get; set; }
 
+            public float CreatedTime { get; set; }
 
             public List<ulong> CalledClient { get; set; }
         }
@@ -354,12 +594,21 @@ namespace AntiCheat.Patches
             AntiCheatPlugin.AddTextMessageClientRpc(showmsg);
         }
 
-        public static bool bypass { get; set; }
         public static IEnumerator DestroySelf(GameObject self)
         {
             yield return new WaitForSeconds(5f);
             UnityEngine.Object.Destroy(self);
         }
+        /// <summary>
+        /// Resolve sender client ID for both legacy [ServerRpc] (rpcParams.Server) and
+        /// V80/V81 universal [Rpc] (rpcParams.Ext) handlers.
+        /// </summary>
+        internal static ulong GetSenderClientId(__RpcParams rpcParams)
+        {
+            ulong serverSenderId = rpcParams.Server.Receive.SenderClientId;
+            return serverSenderId != 0 ? serverSenderId : rpcParams.Ext.Receive.SenderClientId;
+        }
+
         /// <summary>
         /// 检测是否需要处理事件(顺带处理掉SteamID为0的玩家)
         /// </summary>
@@ -375,34 +624,44 @@ namespace AntiCheat.Patches
                 p = StartOfRound.Instance.localPlayerController;
                 return false;
             }
+            ulong senderClientId = GetSenderClientId(rpcParams);
             var tmp = GetPlayer(rpcParams);
             p = tmp;
             if (p == null)//没玩家
             {
-                NetworkManager.Singleton.DisconnectClient(rpcParams.Server.Receive.SenderClientId);
+                NetworkManager.Singleton.DisconnectClient(senderClientId);
                 return false;
             }
-            else if (rpcParams.Server.Receive.SenderClientId == GameNetworkManager.Instance.localPlayerController.actualClientId)//非本地
+            else if (senderClientId == GameNetworkManager.Instance.localPlayerController.actualClientId)//非本地
             {
                 p = StartOfRound.Instance.localPlayerController;
                 return false;
             }
+            else if (GameNetworkManager.Instance.disableSteam)
+            {
+                // LAN has no Steam identity. The sender was resolved by NGO client ID above.
+                return true;
+            }
             else if (StartOfRound.Instance.KickedClientIds.Contains(p.playerSteamId))//如果被踢
             {
-                Task.Delay(-100);
-                NetworkManager.Singleton.DisconnectClient(rpcParams.Server.Receive.SenderClientId);
+                NetworkManager.Singleton.DisconnectClient(senderClientId);
                 return false;
             }
             else if (p.playerSteamId == 0)
             {
-                uint clientId = ClientIdToTransportId(rpcParams.Server.Receive.SenderClientId);
+                uint clientId = ClientIdToTransportId(senderClientId);
                 if (clientId == 0)
                 {
                     return false;
                 }
-                ulong steamId = ConnectionIdtoSteamIdMap[clientId];
+                if (!ConnectionIdtoSteamIdMap.TryGetValue(clientId, out ulong steamId))
+                {
+                    NetworkManager.Singleton.DisconnectClient(senderClientId);
+                    LogInfo($"Unmapped SteamID=0 client {senderClientId} (transport {clientId}) disconnected.");
+                    return false;
+                }
                 Friend f = new Steamworks.Friend(steamId);
-                NetworkManager.Singleton.DisconnectClient(rpcParams.Server.Receive.SenderClientId);
+                NetworkManager.Singleton.DisconnectClient(senderClientId);
                 StartOfRound.Instance.KickedClientIds.Add(steamId);
                 LogInfo($"检测玩家 {f.Name}({steamId}) 使用AntiKick功能，已自动踢出！");
                 return false;
@@ -416,17 +675,20 @@ namespace AntiCheat.Patches
             {
                 return 0;
             }
-            NetworkConnectionManager networkConnectionManager = Traverse.Create(NetworkManager.Singleton).Field("ConnectionManager").GetValue<NetworkConnectionManager>();
-            ulong transportId = Traverse.Create(networkConnectionManager).Method("ClientIdToTransportId", new object[] { SenderClientId }).GetValue<ulong>();
-            return (uint)transportId;
+            var connectionManager = NetworkManager.Singleton?.ConnectionManager;
+            if (connectionManager == null)
+            {
+                return 0;
+            }
+            return (uint)connectionManager.ClientIdToTransportId(SenderClientId);
         }
 
         public static bool CheckRemoteTerminal(PlayerControllerB p, string call)
         {
             LogInfo(p, "CheckRemoteTerminal", $"Call:{call}");
-            if (whoUseTerminal == null && lastWhoUseTerminal.Value == p.playerSteamId)
+            if (whoUseTerminal == null && lastWhoUseTerminal.Value == p.actualClientId)
             {
-                LogInfo($"whoUseTerminal == null && lastWhoUseTerminal == {p.playerSteamId}||Time:{Math.Round((DateTime.Now - lastWhoUseTerminal.Key).TotalSeconds, 2)}s");
+                LogInfo($"whoUseTerminal == null && lastWhoUseTerminal == {p.actualClientId}||Time:{Math.Round((DateTime.Now - lastWhoUseTerminal.Key).TotalSeconds, 2)}s");
                 if (lastWhoUseTerminal.Key.AddSeconds(10) > DateTime.Now)
                 {
                     return true;
@@ -460,14 +722,29 @@ namespace AntiCheat.Patches
         /// <returns></returns>
         internal static PlayerControllerB GetPlayer(__RpcParams rpcParams)
         {
-            foreach (var item in StartOfRound.Instance.allPlayerScripts)
+            ulong senderClientId = GetSenderClientId(rpcParams);
+            if (_playerByClientId.TryGetValue(senderClientId, out var cached))
             {
-                if (item.actualClientId == rpcParams.Server.Receive.SenderClientId)
+                if (cached != null && cached.actualClientId == senderClientId)
                 {
-                    return item;
+                    return cached;
+                }
+                _playerByClientId.Remove(senderClientId);
+            }
+            var players = StartOfRound.Instance?.allPlayerScripts;
+            if (players != null)
+            {
+                for (int i = 0; i < players.Length; i++)
+                {
+                    var item = players[i];
+                    if (item != null && item.actualClientId == senderClientId)
+                    {
+                        _playerByClientId[senderClientId] = item;
+                        return item;
+                    }
                 }
             }
-            return null;//??
+            return null;
         }
 
         public static Dictionary<ulong, bool> ReloadGun = new Dictionary<ulong, bool>();
@@ -475,7 +752,8 @@ namespace AntiCheat.Patches
         {
             yield return new WaitForSeconds(0.95f + 0.3f);
             yield return new WaitForSeconds(3f);//delay
-            if (ReloadGun.ContainsKey(p.playerSteamId) && !ReloadGun[p.playerSteamId])
+            ulong key = GetPlayerKey(p);
+            if (ReloadGun.ContainsKey(key) && !ReloadGun[key])
             {
                 if (ammo != null && ammo.NetworkObject != null && ammo.NetworkObject.IsSpawned)
                 {
@@ -495,31 +773,18 @@ namespace AntiCheat.Patches
             {
                 if (PluginConfig.ItemCooldown.Value)
                 {
-                    var id = p.playerSteamId;
-                    var m = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-                    if (!czcd.ContainsKey(id))
-                    {
-                        czcd.Add(id, new List<string>());
-                    }
-                    if (czcd[id].Count > 200)
-                    {
-                        czcd[id].RemoveRange(0, czcd[id].Count - 1);
-                    }
-                    if (czcd[id].Count(x => x == m) >= cd)
+                    var id = GetPlayerKey(p);
+                    if (!CheckRateLimit(weaponRateLimits, id, cd))
                     {
                         ShowMessage(locale.Msg_GetString("ItemCooldown", new Dictionary<string, string>() {
-                            { "{player}",p.playerUsername },
-                            { "{item}",locale.Item_GetString("Shovel") }
+                            { "{player}", p.playerUsername },
+                            { "{item}", locale.Item_GetString("Shovel") }
                         }));
                         if (PluginConfig.ItemCooldown2.Value)
                         {
                             KickPlayer(p);
                         }
                         return false;
-                    }
-                    else
-                    {
-                        czcd[id].Add(m);
                     }
                 }
             }
@@ -539,30 +804,33 @@ namespace AntiCheat.Patches
         /// <param name="canJoin">重新加入</param>
         public static void KickPlayer(PlayerControllerB kick, bool canJoin = false, string Reason = null)
         {
-            if (kick.playerClientId == 0)
+            if (kick == null || kick.playerClientId == 0 || kick.actualClientId == 0 || !kick.isPlayerControlled)
             {
                 return;
             }
-            NetworkManager.Singleton.DisconnectClient(kick.playerClientId, $"[{locale.Prefix()}] {locale.Msg_GetString("KickPlayer")}！");
-            if (kick.playerSteamId == 0)
-            {
-                return;
-            }
+            NetworkManager.Singleton.DisconnectClient(kick.actualClientId, $"[{locale.Prefix()}] {locale.Msg_GetString("KickPlayer")}！");
             var s = StartOfRound.Instance;
             ulong playerSteamId = kick.playerSteamId;
-            if (!s.KickedClientIds.Contains(playerSteamId) && !canJoin)
+            if (playerSteamId != 0 && s != null && !s.KickedClientIds.Contains(playerSteamId) && !canJoin)
             {
                 s.KickedClientIds.Add(playerSteamId);
             }
-            var terminal = UnityEngine.Object.FindAnyObjectByType<Terminal>();
-            LogInfo("terminalInUse" + terminal.placeableObject.inUse);
-            LogInfo("whoUseTerminal:" + whoUseTerminal?.playerUsername);
-            LogInfo("playerUsername:" + kick?.playerUsername);
-            if (whoUseTerminal == kick && terminal.placeableObject.inUse)
+            var term = terminal;
+            if (term != null)
             {
-                LogInfo("SetTerminalInUseServerRpc");
-                terminal.SetTerminalInUseClientRpc(false);
-                terminal.terminalInUse = false;
+                LogInfo("terminalInUse" + term.placeableObject.inUse);
+                LogInfo("whoUseTerminal:" + whoUseTerminal?.playerUsername);
+                LogInfo("playerUsername:" + kick?.playerUsername);
+                if (whoUseTerminal == kick && term.placeableObject.inUse)
+                {
+                    LogInfo("SetTerminalInUseServerRpc");
+                    term.SetTerminalInUseClientRpc(false);
+                    term.terminalInUse = false;
+                }
+                if (whoUseTerminal == kick)
+                {
+                    whoUseTerminal = null;
+                }
             }
             ShowMessage(locale.Msg_GetString("Kick", new Dictionary<string, string>() {
                 { "{player}",kick.playerUsername }

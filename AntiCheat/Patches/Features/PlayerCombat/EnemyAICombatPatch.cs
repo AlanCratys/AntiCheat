@@ -24,10 +24,20 @@ namespace AntiCheat.Patches
         {
             if (StartOfRound.Instance.localPlayerController.IsHost)
             {
+                float now = Time.realtimeSinceStartup;
+                if (bypassHit.Count > 32)
+                {
+                    bypassHit.RemoveAll(x => now - x.CreatedTime > 15f);
+                    if (bypassHit.Count > 64)
+                    {
+                        bypassHit.RemoveRange(0, bypassHit.Count - 64);
+                    }
+                }
                 bypassHit.Add(new HitData()
                 {
                     EnemyInstanceId = __instance.GetInstanceID(),
                     force = force,
+                    CreatedTime = now,
                     CalledClient = new List<ulong>()
                 });
             }
@@ -38,135 +48,154 @@ namespace AntiCheat.Patches
         [HarmonyWrapSafe]
         public static bool HitEnemyServerRpc(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
         {
-            if (Check(rpcParams, out var player) || StartOfRound.Instance.localPlayerController.IsHost)
+            if (!Check(rpcParams, out var player))
             {
-                if (player == null)
-                {
-                    return false;
-                }
-                ByteUnpacker.ReadValueBitPacked(reader, out int force);
-                ByteUnpacker.ReadValueBitPacked(reader, out int playerWhoHit);
-                reader.ReadValueSafe(out bool playHitSFX, default);
-                reader.Seek(0);
-                var enemy = (EnemyAI)target;
+                return player != null;
+            }
+            ByteUnpacker.ReadValueBitPacked(reader, out int force);
+            ByteUnpacker.ReadValueBitPacked(reader, out int playerWhoHit);
+            reader.ReadValueSafe(out bool playHitSFX, default);
+            reader.Seek(0);
+            var enemy = target as EnemyAI;
+            if (enemy == null) return false;
+            if (AntiCheatPlugin.IsLogEnabled)
+            {
                 LogInfo(player, $"({enemy.enemyType.enemyName})EnemyAI.HitEnemyServerRpc", $"EnemyId:{enemy.GetInstanceID()}", $"HP:{enemy.enemyHP}", $"force:{force}", $"playerWhoHit:{PlayerClientIdConvertName(playerWhoHit)}({playerWhoHit})");
-                if (player.isHostPlayerObject)
+            }
+            if (player.isHostPlayerObject)
+            {
+                return true;
+            }
+            var players = StartOfRound.Instance?.allPlayerScripts;
+            if (playerWhoHit != -1 && (players == null || playerWhoHit < 0 || playerWhoHit >= players.Length || players[playerWhoHit] != player))
+            {
+                LogInfo(player, "HitEnemyServerRpc rejected", $"spoofed playerWhoHit:{playerWhoHit}");
+                return false;
+            }
+            VehicleController vehicleController = GetVehicleController();
+            if (vehicleController != null)
+            {
+                PlayerControllerB currentDriver = vehicleController.currentDriver;
+                if (force == 2 && currentDriver != null && currentDriver.playerClientId == player.playerClientId)
+                {
+                    lastDriver = currentDriver;
+                    return true;
+                }
+                if (force == 2 && currentDriver == null && lastDriver != null && lastDriver.playerClientId == player.playerClientId)
                 {
                     return true;
                 }
-                if (playerWhoHit != -1 && StartOfRound.Instance.allPlayerScripts[playerWhoHit] != player)
+            }
+            foreach (var item in bypassHit)
+            {
+                if (item.EnemyInstanceId == enemy.GetInstanceID() &&
+                    item.force == force &&
+                    !item.CalledClient.Contains(player.playerClientId))
                 {
-                    LogInfo("return false;");
+                    LogInfo($"{enemy.GetInstanceID()} bypass|playerClientId:{player.playerClientId}");
+                    item.CalledClient.Add(player.playerClientId);
+                    return true;
+                }
+            }
+            if (PluginConfig.Shovel.Value)
+            {
+                ulong key = GetPlayerKey(player);
+                if (jcs.Contains(key))
+                {
                     return false;
                 }
-                VehicleController vehicleController = UnityEngine.Object.FindFirstObjectByType<VehicleController>();
-                if (vehicleController != null)
+                var heldItem = GetCurrentSlotItem(player);
+                if (force == 6 && playerWhoHit == -1)
                 {
-                    PlayerControllerB currentDriver = vehicleController.currentDriver;
-                    if (force == 2 && currentDriver != null && currentDriver.playerClientId == player.playerClientId)
+                    LogInfo($"force = 6||enemyPostion:{enemy.transform.position}");
+                    DateTime cutoff = DateTime.Now.AddSeconds(-10);
+                    explosions.RemoveAll(x => x.CreateDateTime <= cutoff);
+                    for (int i = explosions.Count - 1; i >= 0; i--)
                     {
-                        lastDriver = currentDriver;
-                        return true;
-                    }
-                    if (force == 2 && currentDriver == null && lastDriver.playerClientId == player.playerClientId)
-                    {
-                        return true;
-                    }
-                }
-                foreach (var item in bypassHit)
-                {
-                    if (item.EnemyInstanceId == enemy.GetInstanceID() &&
-                        item.force == force &&
-                        !item.CalledClient.Contains(player.playerClientId))
-                    {
-                        LogInfo($"{enemy.GetInstanceID()} bypass|playerClientId:{player.playerClientId}");
-                        item.CalledClient.Add(player.playerClientId);
-                        return true;
-                    }
-                }
-                if (PluginConfig.Shovel.Value)
-                {
-                    var heldItem = player.ItemSlots[player.currentItemSlot];
-                    if (force == 6 && playerWhoHit == -1)
-                    {
-                        LogInfo($"force = 6||enemyPostion:{enemy.transform.position}");
-                        explosions = explosions.Where(x => x.CreateDateTime.AddSeconds(10) > DateTime.Now).ToList();
-                        for (int i = explosions.Count - 1; i > 0; i--)
+                        var explosion = explosions[i];
+                        if (explosion.CalledClient.Contains(key))
                         {
-                            var explosion = explosions[i];
-                            if (explosion.CalledClient.Contains(player.playerSteamId))
-                            {
-                                continue;
-                            }
-                            float explosionDistance = Vector3.Distance(explosion.ExplosionPostion, enemy.transform.position);
-                            LogInfo($"ExplosionPostion:{explosion.ExplosionPostion}||Distance:{explosionDistance}");
-                            if (explosionDistance < 5f)
-                            {
-                                explosion.CalledClient.Add(player.playerSteamId);
-                                return true;
-                            }
+                            continue;
                         }
-                    }
-                    else if (force != 1 && heldItem != null && (isShovel(heldItem) || isKnife(heldItem)))
-                    {
-                        if (!jcs.Contains(player.playerSteamId))
+                        float explosionDistSq = (explosion.ExplosionPostion - enemy.transform.position).sqrMagnitude;
+                        if (AntiCheatPlugin.IsLogEnabled)
                         {
-                            ShowMessage(locale.Msg_GetString("Shovel4", new Dictionary<string, string>()
-                            {
-                                { "{player}", player.playerUsername },
-                                { "{enemyName}", enemy.enemyType.enemyName },
-                                { "{damageAmount}", force.ToString() },
-                                { "{item}", isShovel(heldItem) ? locale.Item_GetString("Shovel") : locale.Item_GetString("Knife") }
-                            }));
-                            jcs.Add(player.playerSteamId);
-                            if (PluginConfig.Shovel2.Value)
-                            {
-                                KickPlayer(player);
-                            }
-                            return false;
+                            LogInfo($"ExplosionPostion:{explosion.ExplosionPostion}||Distance:{Mathf.Sqrt(explosionDistSq)}");
                         }
-                    }
-                    else if (!player.isPlayerDead && heldItem == null)
-                    {
-                        if (ClingTime.ContainsKey(player.playerSteamId) && ClingTime[player.playerSteamId].AddSeconds(5) > DateTime.Now)
+                        if (explosionDistSq < 36f)
                         {
+                            explosion.CalledClient.Add(key);
                             return true;
                         }
-                        if (player.ItemSlots.Any(x => isShovel(x)) && force == 1)
-                        {
-                            return true;
-                        }
-                        if (!jcs.Contains(player.playerSteamId))
-                        {
-                            for (int i = 0; i < player.ItemSlots.Length; i++)
-                            {
-                                LogInfo($"p:{player.playerUsername}|i:{i}|itemName:{player.ItemSlots[i]?.itemProperties?.itemName}");
-                            }
-                            LogInfo($"currentItemSlot:{player.currentItemSlot}");
-                            LogInfo($"currentlyHeldObjectServer:{player.currentlyHeldObjectServer?.itemProperties?.itemName}");
-                            LogInfo($"obj:{heldItem}");
-                            ShowMessage(locale.Msg_GetString("Shovel6", new Dictionary<string, string>()
-                            {
-                                { "{player}", player.playerUsername },
-                                { "{enemyName}", enemy.enemyType.enemyName },
-                                { "{damageAmount}", force.ToString() }
-                            }));
-                            if (!PluginConfig.Shovel3.Value && (force == 1 || force == 2 || force == 3 || force == 5))
-                            {
-                                jcs.Add(player.playerSteamId);
-                                if (PluginConfig.Shovel2.Value)
-                                {
-                                    KickPlayer(player);
-                                }
-                            }
-                            return false;
-                        }
                     }
-                    else if (jcs.Contains(player.playerSteamId))
+                    LogInfo(player, "HitEnemyServerRpc rejected", "unmatched fake explosion force=6");
+                    ShowMessage(locale.Msg_GetString("Shovel6", new Dictionary<string, string>()
                     {
+                        { "{player}", player.playerUsername },
+                        { "{enemyName}", enemy.enemyType.enemyName },
+                        { "{damageAmount}", force.ToString() }
+                    }));
+                    if (PluginConfig.Shovel2.Value) KickPlayer(player);
+                    return false;
+                }
+                if (heldItem != null && (isShovel(heldItem) || isKnife(heldItem)))
+                {
+                    float distSq = (player.transform.position - enemy.transform.position).sqrMagnitude;
+                    if (force != 1 || distSq > 225f)
+                    {
+                        ShowMessage(locale.Msg_GetString("Shovel4", new Dictionary<string, string>()
+                        {
+                            { "{player}", player.playerUsername },
+                            { "{enemyName}", enemy.enemyType.enemyName },
+                            { "{damageAmount}", force.ToString() },
+                            { "{item}", isShovel(heldItem) ? locale.Item_GetString("Shovel") : locale.Item_GetString("Knife") }
+                        }));
+                        jcs.Add(key);
+                        if (PluginConfig.Shovel2.Value) KickPlayer(player);
                         return false;
                     }
+                    return true;
                 }
+                if (heldItem != null && isGun(heldItem))
+                {
+                    float distSq = (player.transform.position - enemy.transform.position).sqrMagnitude;
+                    if (force <= 0 || force > 5 || distSq > 2025f)
+                    {
+                        ShowMessage(locale.Msg_GetString("Shovel4", new Dictionary<string, string>()
+                        {
+                            { "{player}", player.playerUsername },
+                            { "{enemyName}", enemy.enemyType.enemyName },
+                            { "{damageAmount}", force.ToString() },
+                            { "{item}", locale.Item_GetString("Shotgun") }
+                        }));
+                        jcs.Add(key);
+                        if (PluginConfig.Shovel2.Value) KickPlayer(player);
+                        return false;
+                    }
+                    return true;
+                }
+                // Empty-handed or holding a non-weapon item
+                if (ClingTime.TryGetValue(key, out var clingAt) && clingAt.AddSeconds(5) > DateTime.Now && force == 1)
+                {
+                    return true;
+                }
+                if (HasInventoryWeapon(player, includeKnife: true) && force == 1 &&
+                    (player.transform.position - enemy.transform.position).sqrMagnitude <= 225f)
+                {
+                    return true;
+                }
+                ShowMessage(locale.Msg_GetString("Shovel6", new Dictionary<string, string>()
+                {
+                    { "{player}", player.playerUsername },
+                    { "{enemyName}", enemy.enemyType.enemyName },
+                    { "{damageAmount}", force.ToString() }
+                }));
+                if (!PluginConfig.Shovel3.Value)
+                {
+                    jcs.Add(key);
+                    if (PluginConfig.Shovel2.Value) KickPlayer(player);
+                }
+                return false;
             }
 
             return true;

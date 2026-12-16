@@ -57,20 +57,16 @@ namespace AntiCheat.Patches
         {
             if (!PatchHelper.Check(rpcParams, out var p))
                 return p != null;
-            ByteUnpacker.ReadValueBitPacked(reader, out int num);
+            ByteUnpacker.ReadValueBitPacked(reader, out ulong playerObjectId);
             reader.Seek(0);
-            LogInfo(p, "CentipedeAI.ClingToPlayerServerRpc", $"num:{num}");
-            if ((int)p.playerClientId == num)
+            LogInfo(p, "CentipedeAI.ClingToPlayerServerRpc", $"playerObjectId:{playerObjectId}");
+            if (p.playerClientId != playerObjectId)
             {
-                if (ClingTime.ContainsKey(p.playerSteamId))
-                {
-                    ClingTime[p.playerSteamId] = DateTime.Now;
-                }
-                else
-                {
-                    ClingTime.Add(p.playerSteamId, DateTime.Now);
-                }
+                LogInfo(p, "CentipedeAI.ClingToPlayerServerRpc rejected", $"spoofed playerObjectId:{playerObjectId}");
+                return false;
             }
+            ulong key = GetPlayerKey(p);
+            ClingTime[key] = DateTime.Now;
             return true;
             //return KillPlayerServerRpc(target, reader, rpcParams, "CentipedeAI.ClingToPlayerServerRpc");
         }

@@ -1,5 +1,5 @@
 using HarmonyLib;
-
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -11,6 +11,25 @@ namespace AntiCheat.Patches
     [HarmonyWrapSafe]
     public static class EnemyAIControlPatch
     {
+        private static bool CanNonOwnerSelfTakeover(EnemyAI enemy, GameNetcodeStuff.PlayerControllerB player)
+        {
+            if (enemy == null || player == null || player.isPlayerDead || enemy.isEnemyDead) return false;
+            string typeName = enemy.GetType().Name;
+            if (typeName == "DressGirlAI")
+            {
+                return true;
+            }
+            float distSq = (player.transform.position - enemy.transform.position).sqrMagnitude;
+            if (typeName == "MouthDogAI") return distSq <= 3025f;
+            if (typeName == "CaveDwellerAI" || typeName == "CadaverBloomAI" || typeName == "CrawlerAI" ||
+                typeName == "PufferAI" || typeName == "PumaAI" || typeName == "RedLocustBees" ||
+                typeName == "FlowermanAI" || typeName == "StingrayAI")
+            {
+                return distSq <= 900f;
+            }
+            return false;
+        }
+
         [HarmonyPatch("__rpc_handler_2081148948")]
         [HarmonyPrefix]
         [HarmonyWrapSafe]
@@ -20,29 +39,23 @@ namespace AntiCheat.Patches
             {
                 ByteUnpacker.ReadValueBitPacked(reader, out int stateIndex);
                 reader.Seek(0);
-                var enemy = (EnemyAI)target;
-                LogInfo(player, $"({enemy.enemyType.enemyName})EnemyAI.SwitchToBehaviourServerRpc", $"stateIndex:{stateIndex}");
-                if (PluginConfig.Enemy.Value && enemy is JesterAI jester)
+                var enemy = target as EnemyAI;
+                if (enemy == null) return false;
+                if (PluginConfig.Enemy.Value)
                 {
-                    if (jester.currentBehaviourStateIndex == 0 && stateIndex == 1)
+                    if (stateIndex < 0 || (enemy.enemyBehaviourStates != null && stateIndex >= enemy.enemyBehaviourStates.Length))
                     {
-                        if (jester.targetPlayer != null)
+                        LogInfo(player, "EnemyAI rejected invalid behaviour", $"state={stateIndex}");
+                        return false;
+                    }
+                    if (target.OwnerClientId != GetSenderClientId(rpcParams))
+                    {
+                        LogInfo(player, "EnemyAI.SwitchToBehaviourServerRpc rejected", $"non-owner state={stateIndex} owner={target.OwnerClientId}");
+                        ShowMessage(locale.Msg_GetString("Enemy_SwitchToBehaviour", new Dictionary<string, string>()
                         {
-                            return true;
-                        }
-                    }
-                    else if (jester.currentBehaviourStateIndex == 1 && stateIndex == 2 && jester.popUpTimer <= 0)
-                    {
-                        return true;
-                    }
-                    else if (jester.currentBehaviourStateIndex == 2 && stateIndex == 0)
-                    {
-                        return true;
-                    }
-                    else
-                    {
-                        LogInfo(player, $"({enemy.enemyType.enemyName})EnemyAI.SwitchToBehaviourServerRpc", $"stateIndex:{stateIndex}", $"popUpTimer:{jester.popUpTimer}");
-                        return true;
+                            { "{player}", player.playerUsername }
+                        }));
+                        return false;
                     }
                 }
             }
@@ -61,12 +74,21 @@ namespace AntiCheat.Patches
         [HarmonyWrapSafe]
         public static bool UpdateEnemyPositionServerRpc(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
         {
-            if (!Check(rpcParams, out var player) && player == null)
+            if (!object.ReferenceEquals(reader, null))
             {
-                return false;
+                reader.ReadValueSafe(out Vector3 newPos);
+                reader.Seek(0);
+                if (!IsFinite(newPos)) return false;
             }
+            return AllowMovement(target, rpcParams);
+        }
 
-            return true;
+        private static bool AllowMovement(NetworkBehaviour target, __RpcParams rpcParams)
+        {
+            if (!Check(rpcParams, out var player)) return player != null;
+            if (!PluginConfig.Enemy.Value || target.OwnerClientId == GetSenderClientId(rpcParams)) return true;
+            // In-flight updates can arrive after ownership changes. Drop without penalizing the player.
+            return false;
         }
 
         [HarmonyPatch("__rpc_handler_3079913705")]
@@ -74,14 +96,7 @@ namespace AntiCheat.Patches
         [HarmonyWrapSafe]
         public static bool UpdateEnemyRotationServerRpc(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
         {
-            if (Check(rpcParams, out var player))
-            {
-                if (PluginConfig.Enemy.Value)
-                {
-                    return true;
-                }
-            }
-            return true;
+            return AllowMovement(target, rpcParams);
         }
 
         [HarmonyPatch(typeof(EnemyAI), "__rpc_handler_3587030867")]
@@ -93,16 +108,27 @@ namespace AntiCheat.Patches
             {
                 if (PluginConfig.Enemy.Value)
                 {
-                    ByteUnpacker.ReadValueBitPacked(reader, out int clientId);
+                    ByteUnpacker.ReadValueBitPacked(reader, out ulong clientId);
                     reader.Seek(0);
-                    var enemy = target.GetComponent<EnemyAI>();
-                    if (enemy is MouthDogAI || enemy is DressGirlAI)
+                    if (!NetworkManager.Singleton.ConnectedClients.ContainsKey(clientId))
                     {
-                        return true;
+                        LogInfo(player, "EnemyAI rejected disconnected owner", $"client={clientId}");
+                        return false;
                     }
-                    float distance = Vector3.Distance(player.transform.position, enemy.transform.position);
-                    LogInfo(player, $"({enemy.enemyType.enemyName})EnemyAI.ChangeEnemyOwnerServerRpc", $"Distance:{distance}", $"CallClientId:{player.playerClientId}", $"OwnerClientId:{enemy.OwnerClientId}", $"NewClientId:{clientId}");
-                    return true;
+                    ulong senderId = GetSenderClientId(rpcParams);
+                    if (target.OwnerClientId != senderId)
+                    {
+                        var enemy = target as EnemyAI;
+                        if (clientId != senderId || !CanNonOwnerSelfTakeover(enemy, player))
+                        {
+                            LogInfo(player, "EnemyAI.ChangeEnemyOwnerServerRpc rejected", $"non-owner steal target={enemy?.GetType().Name} requested={clientId} currentOwner={target.OwnerClientId}");
+                            ShowMessage(locale.Msg_GetString("Enemy_ChangeOwnershipOfEnemy", new Dictionary<string, string>()
+                            {
+                                { "{player}", player.playerUsername }
+                            }));
+                            return false;
+                        }
+                    }
                 }
             }
             else if (player == null)

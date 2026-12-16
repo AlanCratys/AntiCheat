@@ -21,7 +21,8 @@ namespace AntiCheat.Patches
                 return player != null;
             }
 
-            if (SyncAllPlayerLevelsServerRpcCalls.Contains(player.playerSteamId))
+            var id = PatchHelper.GetPlayerKey(player);
+            if (SyncAllPlayerLevelsServerRpcCalls.Contains(id))
             {
                 return false;
             }
@@ -35,7 +36,7 @@ namespace AntiCheat.Patches
                 return false;
             }
 
-            SyncAllPlayerLevelsServerRpcCalls.Add(player.playerSteamId);
+            SyncAllPlayerLevelsServerRpcCalls.Add(id);
             return true;
         }
     }

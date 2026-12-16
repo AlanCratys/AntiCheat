@@ -3,13 +3,17 @@
 	<PropertyGroup>
 		<TargetFramework>netstandard2.1</TargetFramework>
 		<AssemblyName>AntiCheat</AssemblyName>
-		<Authors>chuxiaaaa</Authors>
-		<Description>AntiCheat</Description>
+		<Authors>chuxiaaaa, ALAN_TEAM</Authors>
+		<Description>Host-side AntiCheat for Lethal Company V81 with lc-hax/HostFixes defenses and mod compatibility.</Description>
 		<Product>AntiCheat</Product>
-		<Version>0.8.8</Version>
+		<Version>0.9.0</Version>
 		<ProjectDepsFileName>$(Product).deps.json</ProjectDepsFileName>
 		<RootNamespace>$(Product)</RootNamespace>
 		<TargetName>$(Product)</TargetName>
+		<LangVersion>latest</LangVersion>
+		<GameDir Condition="'$(GameDir)' == ''">D:\STEAM\steamapps\common\Lethal Company</GameDir>
+		<ManagedDir>$(GameDir)\Lethal Company_Data\Managed</ManagedDir>
+		<BepInExCoreDir Condition="'$(BepInExCoreDir)' == ''">$(APPDATA)\com.kesomannen.gale\lethal-company\profiles\PURE\BepInEx\core</BepInExCoreDir>
 	</PropertyGroup>
 	<PropertyGroup>
 		<DebugSymbols>true</DebugSymbols>
@@ -48,9 +52,76 @@ internal static class LCMPluginInfo
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
-		<PackageReference Include="BepInEx.Analyzers" PrivateAssets="all" Version="1.*" />
-		<PackageReference Include="BepInEx.Core" Version="5.4.*" />
-		<PackageReference Include="LethalCompany.GameLibs.Steam" Publicize="true" Version="81.0.0-ngd.0" />
+	</ItemGroup>
+	<ItemGroup>
+		<Reference Include="0Harmony">
+			<HintPath>$(BepInExCoreDir)\0Harmony.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="BepInEx">
+			<HintPath>$(BepInExCoreDir)\BepInEx.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="Assembly-CSharp" Publicize="true">
+			<HintPath>$(ManagedDir)\Assembly-CSharp.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="Assembly-CSharp-firstpass" Publicize="true">
+			<HintPath>$(ManagedDir)\Assembly-CSharp-firstpass.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="Facepunch Transport for Netcode for GameObjects" Publicize="true">
+			<HintPath>$(ManagedDir)\Facepunch Transport for Netcode for GameObjects.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="Facepunch.Steamworks.Win64">
+			<HintPath>$(ManagedDir)\Facepunch.Steamworks.Win64.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="Unity.Netcode.Runtime" Publicize="true">
+			<HintPath>$(ManagedDir)\Unity.Netcode.Runtime.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="Unity.Collections">
+			<HintPath>$(ManagedDir)\Unity.Collections.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="Unity.TextMeshPro">
+			<HintPath>$(ManagedDir)\Unity.TextMeshPro.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="Newtonsoft.Json">
+			<HintPath>$(ManagedDir)\Newtonsoft.Json.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="UnityEngine">
+			<HintPath>$(ManagedDir)\UnityEngine.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="UnityEngine.CoreModule">
+			<HintPath>$(ManagedDir)\UnityEngine.CoreModule.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="UnityEngine.PhysicsModule">
+			<HintPath>$(ManagedDir)\UnityEngine.PhysicsModule.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="UnityEngine.AudioModule">
+			<HintPath>$(ManagedDir)\UnityEngine.AudioModule.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="UnityEngine.AnimationModule">
+			<HintPath>$(ManagedDir)\UnityEngine.AnimationModule.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="UnityEngine.AIModule">
+			<HintPath>$(ManagedDir)\UnityEngine.AIModule.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
+		<Reference Include="UnityEngine.UI">
+			<HintPath>$(ManagedDir)\UnityEngine.UI.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
 	</ItemGroup>
 	<ItemGroup>
 		<None Update="locales\**\*.*" CopyToOutputDirectory="PreserveNewest" />

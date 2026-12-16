@@ -38,7 +38,19 @@ namespace AntiCheat.Locale
             current_language = cfg.current_language;
             json = File.ReadAllText($"{Path.Combine(langPath, cfg.current_language)}.json");
             locale = JsonConvert.DeserializeObject<Locale>(json);
+
+            if (!string.Equals(current_language, "zh_CN", StringComparison.OrdinalIgnoreCase))
+            {
+                var zhPath = Path.Combine(langPath, "zh_CN.json");
+                if (File.Exists(zhPath))
+                {
+                    var zhLocale = JsonConvert.DeserializeObject<Locale>(File.ReadAllText(zhPath));
+                    zhConfigFallback = zhLocale?.Config;
+                }
+            }
         }
+
+        private readonly Dictionary<string, string> zhConfigFallback;
 
         public string current_language { get; set; }
         public Locale locale { get; set; }
@@ -52,7 +64,14 @@ namespace AntiCheat.Locale
             => GetStringWithFallback(locale.OperationLog, key, pairs, "OperationLog_GetString");
 
         public string Cfg_GetString(string key)
-            => GetStringWithFallback(locale.Config, key, null, "Cfg_GetString");
+        {
+            var text = GetStringWithFallback(locale.Config, key, null, "Cfg_GetString");
+            if (zhConfigFallback != null && zhConfigFallback.TryGetValue(key, out string zh) && !string.IsNullOrWhiteSpace(zh))
+            {
+                return $"{text}\n[中文] {zh}";
+            }
+            return text;
+        }
 
         public string Item_GetString(string key)
             => GetStringWithFallback(locale.Item, key, null, "Item_GetString");

@@ -15,6 +15,11 @@ namespace AntiCheat.Patches
             if (PatchHelper.Check(rpcParams, out var player))
             {
                 AntiCheatPlugin.LogInfo(player, "TerminalAccessibleObject.SetDoorOpenServerRpc");
+                if (PluginConfig.RemoteTerminal.Value &&
+                    !PatchHelper.CheckRemoteTerminal(player, "TerminalAccessibleObject.SetDoorOpenServerRpc"))
+                {
+                    return false;
+                }
             }
             else if (player == null)
             {

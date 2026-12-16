@@ -1,226 +1,66 @@
-# AntiCheat
+# AntiCheat (Lethal Company V81)
 
-[![Thunderstore Version](https://img.shields.io/thunderstore/v/chuxiaaaa/AntiCheat?style=for-the-badge&logo=thunderstore&logoColor=white)](https://thunderstore.io/c/lethal-company/p/chuxiaaaa/AntiCheat/versions/)
-[![Thunderstore Downloads](https://img.shields.io/thunderstore/dt/chuxiaaaa/AntiCheat?style=for-the-badge&logo=thunderstore&logoColor=white)](https://thunderstore.io/c/lethal-company/p/chuxiaaaa/AntiCheat/)
+**简体中文 / English** | [**上游仓库 Upstream**](https://github.com/chuxiaaaa/AntiCheat)
 
-**简体中文(Support)** | [**English(Support)**](https://github.com/chuxiaaaa/AntiCheat/blob/main/docs/README-en.md) | [**Русский**](https://github.com/chuxiaaaa/AntiCheat/blob/main/docs/README-ru.md) | [**한국어(Support)**](https://github.com/chuxiaaaa/AntiCheat/blob/main/docs/README-ko.md)
+**仅房主安装即可生效（客机无需安装）** 的《致命公司》V81 房主端反作弊与防炸房模组。在保留原版与主流联机 Mod 体验的前提下，拦截常见外挂（如 `lc-hax`）炸房、伪造身份、隔空刷怪/秒杀、零元购与刷屏卡顿。
 
-一个致命公司反作弊主机端模组
+> **Host-side only** anti-cheat & anti-griefing mod for **Lethal Company V81** (clients do not need to install). Blocks common exploits and griefing (`lc-hax` & host-fix exploits) with minimal frame-time overhead and built-in compatibility for popular mods.
 
-## i18国际化
+---
 
-在 0.8.2 版本以后，反作弊支持完全自定义提示内容
+## 安装与安装边界 / Installation
 
-### 指定使用语言文件
-  1. 在 AntiCheat 文件目录下找到 locales 文件夹，打开 localization_cfg.json 文件
-  2. 修改 ``current_language`` 的值
-      - 如果为空，反作弊将会根据系统语言自动设置为 zh_CN/en_US
-      - 如果想指定，请将值设定为 en_US/zh_CN
+- **房主（Host）**：安装 [BepInExPack](https://thunderstore.io/c/lethal-company/p/BepInEx/BepInExPack)，将 `AntiCheat.dll` 与同级 `locales/` 文件夹放入 `BepInEx/plugins/AntiCheat/` 目录并启动游戏。首次启动后在 `BepInEx/config/AntiCheat.cfg` 生成完整中英双语配置（兼容 `LethalConfig` 实时调整）。
+- **原有队友与后来者（Clients）**：**无需安装**本模组；装有原版或常规辅助 Mod 的客机均可直接加入。
+- **多语言提示**：编辑 `locales/localization_cfg.json` 的 `current_language`（留空自动跟随系统语言，可手动指定 `zh_CN` / `en_US` / `ko_KR`）。
 
-### 创建新语言文件
-  1. 复制 en_US.json 文件
-  2. 修改文件名，将其修改为你的语言文件名称，例如 en_US.json -> zh_CN.json
-  3. 更改文件内容，修改完毕后将 ``localization_cfg.json`` 中 ``current_language`` 的值
-  4. (可选)在 Github 中提交pull request，说明并提交你的语言文件
+---
 
-## 简介
+## 核心防护能力 / Core Protections
 
-该模组用于解决外挂炸房问题，确保路人房玩家的游戏体验
+1. **连接与身份防护**：拦截防踢（Anti-Kick）、伪造 SteamID、已踢玩家重连与重复入房；房间名默认自动标注 `[AC]` 前缀（可留空关闭）。
+2. **飞船发车与流程控制**：限制远程/死亡/未达条件强行拉杆降落或起飞、防提前投票刷票、限制飞船家具越界放置与远程收纳。
+3. **战斗、武器与无敌检测**：校验铲子/小刀/霰弹枪伤害、射程、攻速与真实弹药消耗；拦截负数回血、跨玩家伪造受伤/击杀与高频 PvP 刷伤（可选开启船内禁 PvP）。
+4. **怪物控怪与秒杀防护**：覆盖 V81 全怪物处决/抓捕/爆炸 RPC（防跨人远程处决与假爆炸），拦截远程控怪、非法切换怪物状态、隔空秒杀与刷蜘蛛网。
+5. **世界机关、巡航车与飞船系统**：防护公司柜台防强招老板与挑衅、地雷/炮塔/尖刺/桥梁防远程触发、巡航车在轨/远距破坏与弹射、飞船门/喇叭/灯光/噪音道具防刷屏。
+6. **终端与经济安全**：拦截远程偷用终端、零元购（商品/载具/装饰/付费星球）与改钱，记录关键操作（入房/买物/换星/拔电）。
+7. **聊天防伪与防卡顿**：拦截伪造他人发言、超长消息与富文本卡顿炸弹（`<size>`/`<quad>`/`<color>` 等），并带聊天冷却与告警合并防刷屏。
+8. **物品与多槽位/多人兼容**：拦截隔空取物、双持/越槽违规拾取、伪造丢弃/放置、销毁关键物品、带物传送与面具/礼物盒多次刷取；内置 5 人以上房间（`MoreCompany`）尸体标签崩溃修复。
 
-在使用模组时你可能会遇到"误检测"问题，但这并不一定是 反作弊 模组的问题，请尝试删除 除了（BepInExPack，汉化，反作弊，多人联机）以外的所有模组复现问题（如不再误测，则是模组的兼容性问题）
+---
 
-## 使用说明
+## 常用默认配置与兼容开关 / Key Defaults & Compatibility
 
-1. 安装 [BepInExPack](https://thunderstore.io/c/lethal-company/p/BepInEx/BepInExPack) 模组
-2. 将 AntiCheat.dll 放置于 Lethal Company\BepInEx\plugins\ 目录下
-3. 启动游戏
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `[BossSetting].AllowRemoteSell` | `true` | 允许远程出售 Mod（如 `GrabToSellUpdated`、终端出售指令）从飞船或远处向公司柜台放货；仍拦截死亡玩家、抢夺他人手中物品与柜台攻击。 |
+| `[ChatRealSettings].AllowDeadPlayerChat` | `true` | 允许死亡/观战玩家发送聊天消息（兼容 `AdvancedSpectator` / `Enhanced-Spectator` 与死亡聊天指令）；仍拦截伪造身份、富文本炸弹与刷屏。 |
+| `[ShovelSettings].DisableShipPvP` | `false` | 开启后禁止玩家在飞船内互相造成伤害。 |
+| `[CompatibilitySetting].FixPlayerRagdollTagOver4` | `true` | 修复 5 人以上房间（`MoreCompany`）5 号及以后玩家死亡触发的 `PlayerRagdoll4` 未定义标签报错。 |
+| `[ThrowObjectSetting].AllowInShipUnheldSort` | `false` | 开启后允许客机整理船内地上无人持有的物品（适配客机理货 Mod）。 |
+| `[LogSetting].LogSizeMB` / `RepeatLogMs` / `RepeatNoticeMs` | `8` / `750` / `3000` | 自动日志轮转（保留 3 份旧日志）与重复日志/聊天告警合并静默窗口（设为 `0` 关闭合并）。 |
+| `[LogSetting].CoordinateJoin` / `AnnounceStart` / `SessionSummary` / `CompatibilityReport` | `true` / `true` / `true` / `false` | 自动协同 `StayLobby` 入房通知与混装观战隔离；每房首局播报一次版本；按需生成 `BepInEx/config/AntiCheat.compat.txt` 共享补丁诊断报告。 |
 
-## 创建房间
+### 已内置软兼容的主流 Mod
+`StayLobby`、`AdvancedSpectator` / `Enhanced-Spectator`、`GrabToSellUpdated`、`MoreTerminalCommands`、`MagnetLock`、`BagConfig`、`GeneralImprovements`、`HotbarPlus`、`LostEnemyFix`、`MoreCompany`。
 
-使用反作弊时，建议您在房间名标注 [AC] 字样，向其他玩家标识这是一个启用反作弊的房间！
-例如：[v69/AC] 战斗爽！
+> 如遇到疑似误检测，请先在仅保留 `BepInExPack + AntiCheat` 的环境中复现，或在反馈时附上 `BepInEx/config/AntiCheat.compat.txt`（不含玩家隐私）。
 
-## 功能
+---
 
-### 检测
+## 已知限制与待实机确认项 / Known Limitations
 
-- **防踢检测**
+- **移速与飞行外挂**：由于游戏位置由客机权威同步，房主端暂未内置通用速度/飞行误判拦截。
+- **待进一步线上实机确认**：双真实 Steam 账号外网联机（当前已完成单账号 Steam 好友房大厅验证与双端本机隔离 LAN 全流程验证）以及 `Artifice` 星球 `RadMechAI` 爆炸实战触发仍在持续补充验证中。
 
-  描述：检测玩家是否开启防踢功能加入游戏房间
+---
 
-- **拉杆检测**
+## 灵感来源、致谢与 AI 声明 / Credits, Inspiration & AI Disclosure
 
-  - 强制拉杆检测
-
-    描述：检测新进房间的玩家进行拉杆
-
-  - 起飞拉杆检测
-
-    描述：当飞船着陆后，检测玩家拉杆是否符合条件（在配置文件中修改）
-
-  - 降落拉杆检测
-
-    描述：飞船在轨道时，检测玩家拉杆是否符合条件（在配置文件中修改）
-
-- **飞船物品位置异常检测**
-
-  描述：检测飞船物品坐标是否在飞船范围内
-
-- **物品使用冷却异常检测**
-
-  描述：检测挥铲速度以及击发霰弹枪的速度
-
-- **灯关秀检测**
-
-  描述：检测玩家是否频繁切换灯光
-
-- **终端噪音检测**
-
-  描述：检测玩家是否导致终端发出大量噪音
-
-- **销毁物品检测**
-
-  描述：检测玩家销毁不应该被销毁的物品
-
-- **发言伪造检测**
-
-  描述：检测玩家是否以其他玩家的身份发言
-
-- **刷假人检测**
-
-  描述：检测玩家是否通过面具多次生成假人
-
-- **刷礼物盒检测**
-
-  描述：检测礼物盒开启次数
-
-- **刷蜘蛛网检测**
-
-  描述：检测玩家调用蜘蛛生成大量蜘蛛网
-
-- **激怒机枪检测**
-
-  描述：检测玩家是否远距离导致机枪狂暴
-
-- **隐身检测**
-
-  描述：检测玩家是否隐身
-
-- **喷气背包爆炸检测**
-
-  描述：检测玩家是否引爆其他玩家的喷气背包
-
-- **引爆地雷检测**
-
-  描述：检测玩家是否恶意引爆地雷
-
-- **怪物异常检测**
-
-  描述：检测玩家是否控怪以及修改怪物机制
-
-- **小地图检测**
-
-  描述：检测玩家是否安装小地图模组
-
-- **击杀敌人检测**
-
-  描述：检测玩家是否远距离击杀敌人
-
-- **隔空取物检测**
-
-  描述：检测玩家是否远距离拿取物品
-
-- **铲子伤害异常检测**
-
-  描述：检测玩家使用铲子时的伤害
-
-- **玩家名字检测**
-
-  描述：出现玩家名字异常时提示，例如 Nameless 或 Unknown
-
-- **零元购检测**
-
-  描述：检测玩家是否免费购买物品、免费解锁飞船装饰以及免费导航至付费星球
-
-- **无限子弹检测**
-
-  描述：检测玩家使用霰弹枪时是否有子弹
-
-- **召唤老板检测**
-
-  描述：检测玩家调用老板攻击函数
-
-- **远程终端检测**
-
-  描述：检测玩家是否远程使用终端
-
-- **怪物击杀玩家检测**
-
-  描述：检测玩家是否调用怪物的击杀函数击杀其他玩家
-
-- **重复加入游戏检测**
-
-  描述：检测玩家已经在房间的时候继续加入房间
-
-* [ ] **速度检测**
-
-  描述：检测玩家当前以异常的速度行走或奔跑(等待解决，目前没有思路)
-
-* [ ] **飞行检测**
-
-  描述：检测玩家不借助任何物品进行飞行(等待解决，目前没有思路)
-
-### 其他功能
-
-- **房间名称前缀**
-
-  描述：默认为 AC，用于标识房间使用安装反作弊，你可以通过修改配置来更改标识或者设置为空取消标识。
-
-- **加入游戏提示**
-
-  描述：由于游戏原版加入提示过于混乱，所以反作弊取消了原版加入提示，你可以在配置中自定义玩家加入游戏的提示。
-
-- **玩家操作信息**
-
-  描述：显示玩家操作信息(加入房间/购买物品/切换星球/拔下电源)
-
-- **允许客户端配置差异**
-
-  描述：允许客户端存在模组差异，有助于缓解客户端无法加入房间的问题
-
-## 贡献
-
-<a href="https://github.com/chuxiaaaa/AntiCheat/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=chuxiaaaa/AntiCheat" />
-</a>
-
-### 游戏语言
-
-- 中文 (chuxiaaaa & CoolLKKPS)
-- 英文 (DeathWrench & CoolLKKPS & glyphical)
-- 韩文 (P-Asta)
-
-### 自述语言
-
-- 中文 (chuxiaaaa & CoolLKKPS)
-- 英文 (NilaierMusic & CoolLKKPS)
-- 俄文 (NilaierMusic)
-- 韩文 (P-Asta)
-
-### 模组测试人员
-
-- 超级骇人鲸
-- Alan Backer
-- 沈阳最速傳說疾走の猛虎！貴物刀一郎
-- 柒小鸭 yz
-- 喜欢睡觉の极茶龙
-- 东南枝
-- Melissa
-- 我不吃牛肉
-- Aueser
-
-欢迎各位有能力的开发者为本模组提交贡献~
-
-## 反馈
-
-如果你遇到误检测并确定不是模组导致，你可以提交 issue 来说明如何复现问题帮助我们修复问题！
+- **原作者 / Original Author**：感谢 **[chuxiaaaa](https://github.com/chuxiaaaa/AntiCheat)** 创建并长期维护原版 `AntiCheat` 模组，本 V81 `0.9.0` 版本基于上游 `chuxiaaaa/AntiCheat` 构建并延续 Apache License 2.0 精神与署名。
+- **防护参考 / Inspiration**：部分房主端联机安全边界参考了 [CharlesE2/HostFixes](https://thunderstore.io/c/lethal-company/p/CharlesE2/HostFixes/) 的社区已知漏洞清单，所有 V81 兼容、性能优化与跨 Mod 兼容逻辑均为独立实现（`FacepunchTransport` SteamID 映射保留上游原有署名）。
+- **上游贡献者、翻译与测试人员**：
+  - 游戏语言：中文 (`chuxiaaaa` & `CoolLKKPS`)、英文 (`DeathWrench` & `CoolLKKPS` & `glyphical`)、韩文 (`P-Asta`)
+  - 文档翻译：中文 (`chuxiaaaa` & `CoolLKKPS`)、英文 (`NilaierMusic` & `CoolLKKPS`)、俄文 (`NilaierMusic`)、韩文 (`P-Asta`)
+  - 测试人员：超级骇人鲸、Alan Backer、沈阳最速傳說疾走の猛虎！貴物刀一郎、柒小鸭 yz、喜欢睡觉の极茶龙、东南枝、Melissa、我不吃牛肉、Aueser
+- **AI 辅助开发声明 / AI Assistance Disclosure**：本 `0.9.0` V81 兼容升级、性能优化、跨 Mod 兼容修复、文档与离线/实机验证脚本均在人工审查与实机验收下由 **AI 辅助完成**；公开发布至 Thunderstore 时已勾选 `AI Generated`（`ai-generated`）标签，并在随包附带的 `NOTICE.md` 中完整披露。图标由项目内开源矢量脚本 `thunderstore/icon.ps1` 生成。

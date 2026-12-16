@@ -62,19 +62,18 @@ namespace AntiCheat.Patches
                 {
                     reader.ReadValueSafe(out bool start, default);
                     reader.Seek(0);
-                    var shot = (ShotgunItem)target;
+                    var shot = target as ShotgunItem;
+                    if (shot == null || shot.playerHeldBy != p)
+                    {
+                        LogInfo(p, "ShotgunItem.ReloadGunEffectsServerRpc rejected", $"heldBy={shot?.playerHeldBy?.playerUsername}");
+                        return false;
+                    }
                     LogInfo(p, $"ShotgunItem.ReloadGunEffectsServerRpc", $"start:{start}", $"shellsLoaded:{shot.shellsLoaded}");
-                    if (!ReloadGun.ContainsKey(p.playerSteamId))
-                    {
-                        ReloadGun.Add(p.playerSteamId, start);
-                    }
-                    else
-                    {
-                        ReloadGun[p.playerSteamId] = start;
-                    }
+                    ulong key = GetPlayerKey(p);
+                    ReloadGun[key] = start;
                     if (start)
                     {
-                        var ammo = shot.playerHeldBy.ItemSlots.FirstOrDefault(x => x is GunAmmo ga && ga.ammoType == shot.gunCompatibleAmmoID);
+                        var ammo = GetAllInventoryItems(shot.playerHeldBy).FirstOrDefault(x => x is GunAmmo ga && ga.ammoType == shot.gunCompatibleAmmoID);
                         if (ammo != default)
                         {
                             shot.StartCoroutine(CheckAmmo(p, shot, ammo));
@@ -113,12 +112,20 @@ namespace AntiCheat.Patches
         [HarmonyWrapSafe]
         public static bool __rpc_handler_1329927282(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
         {
-            if (Check(rpcParams, out var p) || StartOfRound.Instance.localPlayerController.IsHost)
+            if (Check(rpcParams, out var p))
             {
+                reader.ReadValueSafe(out Vector3 shotgunPos);
+                reader.ReadValueSafe(out Vector3 shotgunForward);
+                reader.Seek(0);
+                var s = target as ShotgunItem;
+                if (s == null || s.playerHeldBy != p || !IsFinite(shotgunPos) || !IsFinite(shotgunForward))
+                {
+                    LogInfo(p, "ShotgunItem.ShootGunServerRpc rejected", $"heldBy={s?.playerHeldBy?.playerUsername}");
+                    return false;
+                }
                 if (PluginConfig.InfiniteAmmo.Value)
                 {
-                    var s = (ShotgunItem)target;
-                    var localClientSendingShootGunRPC = (bool)typeof(ShotgunItem).GetField("localClientSendingShootGunRPC", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(s);
+                    var localClientSendingShootGunRPC = s.localClientSendingShootGunRPC;
                     if (localClientSendingShootGunRPC)
                     {
                         return true;
@@ -141,31 +148,18 @@ namespace AntiCheat.Patches
                 }
                 if (PluginConfig.ItemCooldown.Value)
                 {
-                    var id = p.playerSteamId;
-                    var m = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-                    if (!sdqcd.ContainsKey(id))
-                    {
-                        sdqcd.Add(id, new List<string>());
-                    }
-                    if (sdqcd[id].Count > 200)
-                    {
-                        sdqcd[id].RemoveRange(0, sdqcd[id].Count - 1);
-                    }
-                    if (sdqcd[id].Count(x => x == m) >= 2)
+                    var id = GetPlayerKey(p);
+                    if (!CheckRateLimit(shotgunRateLimits, id, 2))
                     {
                         ShowMessage(locale.Msg_GetString("ItemCooldown", new Dictionary<string, string>() {
-                            { "{player}",p.playerUsername },
-                            { "{item}",locale.Item_GetString("Shotgun") }
+                            { "{player}", p.playerUsername },
+                            { "{item}", locale.Item_GetString("Shotgun") }
                         }));
                         if (PluginConfig.ItemCooldown2.Value)
                         {
                             KickPlayer(p);
                         }
                         return false;
-                    }
-                    else
-                    {
-                        sdqcd[id].Add(m);
                     }
                 }
             }

@@ -56,31 +56,32 @@ namespace AntiCheat.Patches
         [HarmonyWrapSafe]
         public static bool FacepunchTransportOnConnecting(ref Connection connection, ref ConnectionInfo info)
         {
-            NetIdentity identity = Traverse.Create(info).Field<NetIdentity>("identity").Value;
-            //if (StartOfRound.Instance.KickedClientIds.Contains(identity.SteamId.Value))
-            //{
-            //    LogInfo(locale.Log_GetString("refuse_connect", new Dictionary<string, string>() {
-            //        {"{steamId}",identity.SteamId.Value.ToString() }
-            //    }));
-            //    return false;
-            //}
-            if (StartOfRound.Instance.allPlayerScripts.Any(x => x.isPlayerControlled && x.playerSteamId == identity.SteamId.Value))
+            NetIdentity identity = info.Identity;
+            ulong steamId = identity.SteamId.Value;
+            var kicked = StartOfRound.Instance?.KickedClientIds;
+            if (kicked != null && kicked.Contains(steamId))
             {
-                LogInfo("{steamId} repeatedly joins the game.");
+                LogInfo($"Refused connecting kicked SteamID {steamId}.");
                 return false;
             }
-            if (ConnectionIdtoSteamIdMap.ContainsKey(connection.Id))
+            var players = StartOfRound.Instance?.allPlayerScripts;
+            if (players != null)
             {
-                ConnectionIdtoSteamIdMap[connection.Id] = identity.SteamId.Value;
+                for (int i = 0; i < players.Length; i++)
+                {
+                    var p = players[i];
+                    if (p != null && p.isPlayerControlled && p.playerSteamId == steamId)
+                    {
+                        LogInfo($"{steamId} repeatedly joins the game.");
+                        return false;
+                    }
+                }
             }
-            else
-            {
-                ConnectionIdtoSteamIdMap.Add(connection.Id, identity.SteamId.Value);
-            }
-            if (PluginConfig.OperationLog.Value)
+            ConnectionIdtoSteamIdMap[connection.Id] = steamId;
+            if (PluginConfig.OperationLog.Value && !AntiCheatPlugin.HasJoinNotifier())
             {
                 ShowMessageHostOnly(locale.OperationLog_GetString("JoinLobby", new Dictionary<string, string>() {
-                    { "{player}",new Friend(ConnectionIdtoSteamIdMap[connection.Id]).Name }
+                    { "{player}", new Friend(steamId).Name }
                 }));
             }
             return true;
@@ -99,11 +100,13 @@ namespace AntiCheat.Patches
         {
             if (NetworkManager.Singleton?.IsListening == true)
             {
-                NetIdentity identity = Traverse.Create(info).Field<NetIdentity>("identity").Value;
-                HUDManagerRoundSyncPatch.SyncAllPlayerLevelsServerRpcCalls.Remove(ConnectionIdtoSteamIdMap[connection.Id]);
-                StartOfRoundPatch.SyncShipUnlockablesServerRpcCalls.Remove(ConnectionIdtoSteamIdMap[connection.Id]);
-                StartOfRoundPatch.SyncAlreadyHeldObjectsServerRpcCalls.Remove(ConnectionIdtoSteamIdMap[connection.Id]);
-                ConnectionIdtoSteamIdMap.Remove(connection.Id);
+                if (ConnectionIdtoSteamIdMap.TryGetValue(connection.Id, out ulong steamId))
+                {
+                    HUDManagerRoundSyncPatch.SyncAllPlayerLevelsServerRpcCalls.Remove(steamId);
+                    StartOfRoundPatch.SyncShipUnlockablesServerRpcCalls.Remove(steamId);
+                    StartOfRoundPatch.SyncAlreadyHeldObjectsServerRpcCalls.Remove(steamId);
+                    ConnectionIdtoSteamIdMap.Remove(connection.Id);
+                }
             }
         }
     }

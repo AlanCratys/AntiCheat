@@ -46,9 +46,8 @@ namespace AntiCheat.Patches
         {
             AntiCheatPlugin.LogInfo($"Landmine.SpawnExplosion -> {explosionPosition}");
 
-            PatchHelper.explosions = PatchHelper.explosions
-                .Where(x => x.CreateDateTime.AddSeconds(10) > DateTime.Now)
-                .ToList();
+            DateTime cutoff = DateTime.Now.AddSeconds(-10);
+            PatchHelper.explosions.RemoveAll(x => x.CreateDateTime <= cutoff);
 
             PatchHelper.explosions.Add(new PatchHelper.ExplosionData
             {
@@ -84,8 +83,20 @@ namespace AntiCheat.Patches
             }
 
             const float triggerDistanceSq = MineTriggerDistance * MineTriggerDistance;
-            if (PatchHelper.recentPlayerPositions.TryGetValue(player.playerSteamId, out var positions) &&
-                !positions.Any(x => (x.pos - landmine.transform.position).sqrMagnitude < triggerDistanceSq))
+            var minePos = landmine.transform.position;
+            bool wasNearMine = (player.transform.position - minePos).sqrMagnitude < triggerDistanceSq;
+            if (!wasNearMine && PatchHelper.recentPlayerPositions.TryGetValue(PatchHelper.GetPlayerKey(player), out var positions))
+            {
+                foreach (var entry in positions)
+                {
+                    if ((entry.pos - minePos).sqrMagnitude < triggerDistanceSq)
+                    {
+                        wasNearMine = true;
+                        break;
+                    }
+                }
+            }
+            if (!wasNearMine)
             {
                 AntiCheatPlugin.ShowMessage(
                     PatchHelper.locale.Msg_GetString(
@@ -99,8 +110,39 @@ namespace AntiCheat.Patches
                 {
                     PatchHelper.KickPlayer(player);
                 }
+                return false;
             }
 
+            return true;
+        }
+
+        [HarmonyPatch("__rpc_handler_4224840819")]
+        [HarmonyPrefix]
+        public static bool PressMineServerRpc(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
+        {
+            if (!PluginConfig.Landmine.Enable) return true;
+            if (!PatchHelper.Check(rpcParams, out var player)) return player != null;
+            var landmine = target as Landmine;
+            if (landmine == null) return false;
+            float dist = Vector3.Distance(player.transform.position, landmine.transform.position);
+            if (player.isPlayerDead || dist > 6f)
+            {
+                PatchHelper.LogInfo(player, "Landmine.PressMineServerRpc rejected", $"dead={player.isPlayerDead} dist={dist:F1}");
+                return false;
+            }
+            return true;
+        }
+
+        [HarmonyPatch("__rpc_handler_2763604698")]
+        [HarmonyPrefix]
+        public static bool ToggleMineServerRpc(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
+        {
+            if (!PatchHelper.Check(rpcParams, out var player)) return player != null;
+            if (PluginConfig.RemoteTerminal.Enable &&
+                !PatchHelper.CheckRemoteTerminal(player, "Landmine.ToggleMineServerRpc"))
+            {
+                return false;
+            }
             return true;
         }
     }

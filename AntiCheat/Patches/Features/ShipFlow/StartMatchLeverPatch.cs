@@ -15,19 +15,29 @@ namespace AntiCheat.Patches
         [HarmonyWrapSafe]
         public static bool PlayLeverPullEffectsServerRpc(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
         {
+            var lever = target as StartMatchLever ?? startMatchLever;
             if (Check(rpcParams, out var player))
             {
-                if (UnityEngine.Object.FindAnyObjectByType<StartMatchLever>().leverHasBeenPulled &&
+                if (!StartOfRoundShipFlowPatch.IsNearLever(player, lever))
+                {
+                    LogInfo(player, "StartMatchLever.PlayLeverPullEffectsServerRpc rejected", "far/dead lever");
+                    if (lever != null) lever.triggerScript.interactable = true;
+                    return false;
+                }
+                if (lever != null && lever.leverHasBeenPulled &&
                     !StartOfRound.Instance.shipHasLanded)
                 {
-                    return StartOfRoundShipFlowPatch.StartGameServerRpc(target, reader, rpcParams);
+                    return StartOfRoundShipFlowPatch.CanRemoteStartGame(player, lever);
                 }
 
-                return StartOfRoundShipFlowPatch.EndGameServerRpc(target, reader, rpcParams);
+                return StartOfRoundShipFlowPatch.CanRemoteEndGame(player);
             }
             else if (player == null)
             {
-                UnityEngine.Object.FindObjectOfType<StartMatchLever>().triggerScript.interactable = true;
+                if (lever != null)
+                {
+                    lever.triggerScript.interactable = true;
+                }
                 return false;
             }
             return true;
