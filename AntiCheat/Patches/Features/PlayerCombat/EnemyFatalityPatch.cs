@@ -60,6 +60,33 @@ namespace AntiCheat.Patches
         public static bool MaskedKill(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
             => KillPlayerServerRpc(target, reader, rpcParams, "MaskedPlayerEnemy.KillPlayerAnimationServerRpc");
 
+        // V81 calls this on the host after KillPlayer, never on the cancelled animation path.
+        [HarmonyPatch(typeof(MaskedPlayerEnemy), "CreateMimicClientRpc")]
+        [HarmonyPrefix]
+        [HarmonyWrapSafe]
+        public static void MaskedKillCompleted(MaskedPlayerEnemy __instance, int playerKilled)
+        {
+            if (!__instance.IsHost || playerKilled < 0) return;
+            var victim = __instance.inSpecialAnimationWithPlayer;
+            if (victim == null || victim.playerClientId != (ulong)playerKilled || victim.IsOwner) return;
+            BeginDeathCheck(victim);
+        }
+
+        // V81's giant clears its own victim field immediately before calling KillPlayer.
+        // The player's animation reference still identifies the executing enemy.
+        [HarmonyPatch(typeof(PlayerControllerB), nameof(PlayerControllerB.KillPlayer))]
+        [HarmonyPrefix]
+        [HarmonyWrapSafe]
+        public static void HostObservedKill(PlayerControllerB __instance, CauseOfDeath causeOfDeath)
+        {
+            if (!__instance.IsHost || __instance.IsOwner || __instance.isPlayerDead) return;
+            var enemy = __instance.inAnimationWithEnemy;
+            if (enemy == null || enemy.isEnemyDead) return;
+            if ((enemy is ForestGiantAI && causeOfDeath == CauseOfDeath.Crushing) ||
+                enemy is FlowermanAI || enemy is RadMechAI || enemy is MouthDogAI)
+                BeginDeathCheck(__instance);
+        }
+
         [HarmonyPatch(typeof(MouthDogAI), "__rpc_handler_998670557")]
         [HarmonyPrefix]
         public static bool MouthDogKill(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)

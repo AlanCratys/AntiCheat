@@ -25,7 +25,7 @@ $accent = '#38BDF8'
 $accentDark = '#0284C7'
 $ring = '#1E3A4C'
 $slug = 'ANTICHEAT'
-$id = '04'
+$id = '05'
 
 # Background & 16px tactical grid
 $g.Clear((Ink $dark))
@@ -59,7 +59,7 @@ PolygonOf $dark @(128,46, 192,68, 187,130, 166,166, 128,192, 90,166, 69,130, 64,
 PolygonOf $accent @(128,54, 72,74, 77,128, 96,160, 128,183)
 PolygonOf $accentDark @(128,54, 184,74, 179,128, 160,160, 128,183)
 
-$rimPts = @(
+[Drawing.PointF[]]$rimPts = @(
     [Drawing.PointF]::new(128, 54),
     [Drawing.PointF]::new(184, 74),
     [Drawing.PointF]::new(179, 128),
@@ -79,7 +79,7 @@ $checkPen = Stroke $white 13
 $checkPen.StartCap = [Drawing.Drawing2D.LineCap]::Round
 $checkPen.EndCap = [Drawing.Drawing2D.LineCap]::Round
 $checkPen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
-$g.DrawLines($checkPen, @(
+$g.DrawLines($checkPen, [Drawing.PointF[]]@(
     [Drawing.PointF]::new(98, 121),
     [Drawing.PointF]::new(120, 143),
     [Drawing.PointF]::new(160, 99)

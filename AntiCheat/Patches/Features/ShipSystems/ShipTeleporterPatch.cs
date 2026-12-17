@@ -59,6 +59,20 @@ namespace AntiCheat.Patches
         {
             if (PatchHelper.Check(rpcParams, out var p))
             {
+                int start = reader.Position;
+                try
+                {
+                    ByteUnpacker.ReadValueBitPacked(reader, out int slot);
+                    reader.ReadValueSafe(out UnityEngine.Vector3 destination);
+                    var device = target as ShipTeleporter;
+                    if (Features.KeepItemTp.ShipTeleporterPatch.AcceptInverse(device, p, slot, destination))
+                        return true;
+                    // Reject an unconfirmed self-report without treating timing skew as proof.
+                    if (device != null && device.isInverseTeleporter && slot >= 0 &&
+                        (ulong)slot == p.playerClientId && PatchHelper.IsFinite(destination)) return false;
+                }
+                catch (Exception) { return false; }
+                finally { reader.Seek(start); }
                 AntiCheatPlugin.LogInfo(p, "ShipTeleporter.TeleportPlayerOutServerRpc rejected", "unauthorized direct teleport");
                 if (PluginConfig.Invisibility.Value)
                 {

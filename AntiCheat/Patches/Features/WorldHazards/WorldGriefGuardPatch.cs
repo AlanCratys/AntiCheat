@@ -169,16 +169,24 @@ namespace AntiCheat.Patches
             return true;
         }
 
+        private static string VehicleBlockReason(VehicleController car, GameNetcodeStuff.PlayerControllerB player, float maxDistanceSquared)
+        {
+            if (car == null) return "missing vehicle";
+            if (player.isPlayerDead) return "dead";
+            if (StartOfRound.Instance != null && StartOfRound.Instance.inShipPhase) return "ship phase";
+            return (player.transform.position - car.transform.position).sqrMagnitude > maxDistanceSquared ? "far" : null;
+        }
+
         [HarmonyPatch(typeof(VehicleController), "__rpc_handler_46143233")]
         [HarmonyPrefix]
         public static bool SpringDriverSeatServerRpc(NetworkBehaviour target, FastBufferReader reader, __RpcParams rpcParams)
         {
             if (!Check(rpcParams, out var player)) return player != null;
             var car = target as VehicleController;
-            if (car == null || player.isPlayerDead || (StartOfRound.Instance != null && StartOfRound.Instance.inShipPhase) ||
-                (player.transform.position - car.transform.position).sqrMagnitude > 100f)
+            var reason = VehicleBlockReason(car, player, 100f);
+            if (reason != null)
             {
-                LogInfo(player, "VehicleController.SpringDriverSeatServerRpc rejected", "far/dead");
+                LogInfo(player, "VehicleController.SpringDriverSeatServerRpc rejected", reason);
                 return false;
             }
             return true;
@@ -193,11 +201,10 @@ namespace AntiCheat.Patches
             reader.ReadValueSafe(out Vector3 dir);
             reader.Seek(0);
             var car = target as VehicleController;
-            if (car == null || player.isPlayerDead || (StartOfRound.Instance != null && StartOfRound.Instance.inShipPhase) ||
-                !IsFinite(pos) || !IsFinite(dir) ||
-                (player.transform.position - car.transform.position).sqrMagnitude > 144f)
+            var reason = !IsFinite(pos) || !IsFinite(dir) ? "non-finite" : VehicleBlockReason(car, player, 144f);
+            if (reason != null)
             {
-                LogInfo(player, "VehicleController.PushTruckServerRpc rejected", "far/dead/non-finite");
+                LogInfo(player, "VehicleController.PushTruckServerRpc rejected", reason);
                 return false;
             }
             return true;

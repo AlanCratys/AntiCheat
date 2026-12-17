@@ -11,6 +11,10 @@ namespace AntiCheat.Patches
     [HarmonyWrapSafe]
     public static class EnemyAIControlPatch
     {
+        private static float nextStateDiagnostic;
+        private static float nextDogDiagnostic;
+        private static float nextGirlDiagnostic;
+
         private static bool CanNonOwnerSelfTakeover(EnemyAI enemy, GameNetcodeStuff.PlayerControllerB player)
         {
             if (enemy == null || player == null || player.isPlayerDead || enemy.isEnemyDead) return false;
@@ -50,11 +54,15 @@ namespace AntiCheat.Patches
                     }
                     if (target.OwnerClientId != GetSenderClientId(rpcParams))
                     {
-                        LogInfo(player, "EnemyAI.SwitchToBehaviourServerRpc rejected", $"non-owner state={stateIndex} owner={target.OwnerClientId}");
-                        ShowMessage(locale.Msg_GetString("Enemy_SwitchToBehaviour", new Dictionary<string, string>()
+                        // Ownership is checked on receipt. An in-flight transition is not
+                        // proof of cheating. Drop it like stale movement and log locally.
+                        float now = Time.unscaledTime;
+                        if (now >= nextStateDiagnostic)
                         {
-                            { "{player}", player.playerUsername }
-                        }));
+                            nextStateDiagnostic = now + 1f;
+                            LogInfo(player, "EnemyAI.SwitchToBehaviourServerRpc ignored",
+                                $"ownership mismatch enemy={enemy.GetType().Name} current={enemy.currentBehaviourStateIndex} requested={stateIndex} owner={target.OwnerClientId}");
+                        }
                         return false;
                     }
                 }
@@ -119,8 +127,34 @@ namespace AntiCheat.Patches
                     if (target.OwnerClientId != senderId)
                     {
                         var enemy = target as EnemyAI;
+                        // ChoosePlayerToHaunt and Update request the haunted client,
+                        // who can differ from both the sender and the previous owner.
+                        if (enemy is DressGirlAI girl && clientId != senderId)
+                        {
+                            var haunted = girl.hauntingPlayer;
+                            if (!girl.isEnemyDead && haunted != null && haunted.isPlayerControlled &&
+                                !haunted.isPlayerDead && haunted.actualClientId == clientId) return true;
+                            if (Time.unscaledTime >= nextGirlDiagnostic && AntiCheatPlugin.IsLogEnabled)
+                            {
+                                nextGirlDiagnostic = Time.unscaledTime + 5f;
+                                LogInfo(player, "DressGirlAI ownership ignored", "host target mismatch");
+                            }
+                            return false;
+                        }
                         if (clientId != senderId || !CanNonOwnerSelfTakeover(enemy, player))
                         {
+                            // Noise, lunges and chase can independently request local ownership.
+                            // Keep the distance guard, but a stale self-request isn't proof of abuse.
+                            if (enemy is MouthDogAI)
+                            {
+                                if (Time.unscaledTime >= nextDogDiagnostic && AntiCheatPlugin.IsLogEnabled)
+                                {
+                                    nextDogDiagnostic = Time.unscaledTime + 5f;
+                                    LogInfo(player, "MouthDogAI ownership ignored",
+                                        $"self={clientId == senderId} distance={Vector3.Distance(player.transform.position, enemy.transform.position):F1} playerDead={player.isPlayerDead} enemyDead={enemy.isEnemyDead}");
+                                }
+                                return false;
+                            }
                             LogInfo(player, "EnemyAI.ChangeEnemyOwnerServerRpc rejected", $"non-owner steal target={enemy?.GetType().Name} requested={clientId} currentOwner={target.OwnerClientId}");
                             ShowMessage(locale.Msg_GetString("Enemy_ChangeOwnershipOfEnemy", new Dictionary<string, string>()
                             {

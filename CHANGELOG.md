@@ -1,5 +1,21 @@
 # Changelog / 更新日志
 
+## 0.9.2
+
+### 中文
+- 修复怪物普通攻击、巨人抓取和假面人处决被打断时，由于过早等待死亡上报而误踢玩家的问题。玩家离线或回合结束后会清理待确认记录。
+- 减少无眼狗和红衣女孩切换目标时的重复仇恨告警。兼容戴面具死亡后生成假面人的正常顺序。
+- 修复原版逆向传送被一律拦截的问题。传送后等待背包同步，并排除已经丢下又捡回的物品。
+- 为房主端喷漆贴花列表增加越界保护。批量写入日志，减少频繁唤醒写入线程的开销。
+- 蓝色盾牌图标改用系列编号 V81.05，与 BetterEmotes 的 V81.04 区分。
+
+### English
+- Stop treating ordinary hits or interrupted grabs as confirmed deaths. Clear pending checks on disconnect and at round end.
+- Reduce repeated ownership warnings for eyeless dogs and ghost girls. Account for the order of death and mimic spawning when wearing a mask.
+- Validate vanilla inverse teleports and wait for inventory sync before checking retained items. Exclude items dropped and picked up again.
+- Guard against stale spray decal indices on the host and batch log writes.
+- Move the shield icon to series number V81.05 so BetterEmotes keeps V81.04.
+
 ## 0.9.1
 
 ### 中文

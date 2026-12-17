@@ -29,7 +29,7 @@ namespace AntiCheat.Patches
                 StartOfRoundPatch.CallPlayerHasRevivedServerRpc.Clear();
                 StartOfRoundPatch.CallPlayerLoadedServerRpc.Clear();
                 RoundManagerPatch.CallFinishedGeneratingLevelServerRpc.Clear();
-                AntiCheat.Patches.Features.KeepItemTp.ShipTeleporterPatch.playerObjToItemIdsMap.Clear();
+                AntiCheat.Patches.Features.KeepItemTp.ShipTeleporterPatch.Reset();
             }
         }
     }

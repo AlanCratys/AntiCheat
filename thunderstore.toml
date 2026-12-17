@@ -4,8 +4,8 @@ schemaVersion = "0.0.1"
 [package]
 namespace = "ALAN_TEAM"
 name = "AntiCheat"
-versionNumber = "0.9.1"
-description = "Host-side AntiCheat for Lethal Company V81: blocks griefing, spoofing & exploits with low overhead, remote-sell & spectator-chat compatibility. 致命公司V81房主端反作弊，低开销防炸房并兼容主流Mod。"
+versionNumber = "0.9.2"
+description = "Host-only protection for V81 lobbies. Fewer false kicks during monster attacks and teleports. Clients need no install. 房主端防炸房，减少怪物攻击和传送时的误报与误踢，队友免装。"
 websiteUrl = "https://github.com/AlanCratys/AntiCheat"
 containsNsfwContent = false
 

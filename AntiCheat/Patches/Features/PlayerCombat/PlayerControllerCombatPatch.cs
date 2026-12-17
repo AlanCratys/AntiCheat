@@ -22,10 +22,6 @@ namespace AntiCheat.Patches
         {
             if (Check(rpcParams, out var player))
             {
-                if (rpcs.ContainsKey("KillPlayer"))
-                {
-                    rpcs["KillPlayer"].Remove(player.playerClientId);
-                }
                 ByteUnpacker.ReadValueBitPacked(reader, out int playerId);
                 reader.ReadValueSafe(out bool spawnBody, default);
                 reader.ReadValueSafe(out Vector3 bodyVelocity);
@@ -38,12 +34,15 @@ namespace AntiCheat.Patches
                     LogInfo(player, "KillPlayerServerRpc rejected", $"invalid victim {playerId}");
                     return false;
                 }
-                LogInfo(player, "PlayerControllerB.KillPlayerServerRpc", $"playerId:{PlayerClientIdConvertName(playerId)}({playerId})", $"spawnBody:{spawnBody}", $"bodyVelocity:{bodyVelocity}", $"num:{(CauseOfDeath)num}({num})");
+                CancelDeathCheck(player.actualClientId);
+                if (AntiCheatPlugin.IsLogEnabled)
+                    LogInfo(player, "PlayerControllerB.KillPlayerServerRpc", $"playerId:{PlayerClientIdConvertName(playerId)}({playerId})", $"spawnBody:{spawnBody}", $"bodyVelocity:{bodyVelocity}", $"num:{(CauseOfDeath)num}({num})");
                 if (player.isPlayerDead)
                 {
                     LogInfo("KillPlayerServerRpc:Player death can't kill!");
                     return false;
                 }
+                HauntedMaskItemPatch.RecordDeath(player, (CauseOfDeath)num, spawnBody);
                 if ((CauseOfDeath)num == CauseOfDeath.Abandoned)
                 {
                     string msg = locale.Msg_GetString("behind_player", new Dictionary<string, string>()

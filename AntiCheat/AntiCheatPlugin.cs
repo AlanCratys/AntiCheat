@@ -146,10 +146,11 @@ public class AntiCheatPlugin : BaseUnityPlugin
 
     private static void LogWriterLoop()
     {
+        // Coalesce bursts without signalling a kernel event for every RPC.
         while (_logWriterRunning)
         {
-            if (PendingLogLines.IsEmpty) LogFlushSignal.WaitOne(250);
-            FlushPendingLogs();
+            LogFlushSignal.WaitOne(100);
+            while (!PendingLogLines.IsEmpty) FlushPendingLogs();
         }
         while (!PendingLogLines.IsEmpty) FlushPendingLogs();
     }
@@ -210,7 +211,6 @@ public class AntiCheatPlugin : BaseUnityPlugin
             }
             Log.LogInfo(info);
             PendingLogLines.Enqueue($"[{DateTime.Now:MM-dd HH:mm:ss:ff}] {info}");
-            LogFlushSignal.Set();
         }
     }
 

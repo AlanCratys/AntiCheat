@@ -20,10 +20,8 @@ namespace AntiCheat.Patches
             {
                 rpcs["Hit"] = new List<ulong>();
             }
-            if (rpcs.ContainsKey("KillPlayer"))
-            {
-                rpcs["KillPlayer"] = new List<ulong>();
-            }
+            ClearDeathChecks();
+            AntiCheat.Patches.Features.KeepItemTp.ShipTeleporterPatch.Reset();
         }
     }
 }

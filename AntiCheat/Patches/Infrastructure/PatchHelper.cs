@@ -267,11 +267,13 @@ namespace AntiCheat.Patches
         public static void InvalidatePlayerCache(ulong clientId)
         {
             _playerByClientId.Remove(clientId);
+            HauntedMaskItemPatch.ForgetDeath(clientId);
         }
 
         public static void ResetSessionCaches()
         {
             _playerByClientId.Clear();
+            ClearDeathChecks();
             explosions.Clear();
             recentPlayerPositions.Clear();
             whoUseTerminal = null;
@@ -286,6 +288,7 @@ namespace AntiCheat.Patches
             ClingTime.Clear();
             ReloadGun.Clear();
             mjs.Clear();
+            HauntedMaskItemPatch.ResetDeaths();
             bypassHit.Clear();
             bypassKill.Clear();
             lastDriver = null;
@@ -634,45 +637,41 @@ namespace AntiCheat.Patches
 
         internal static ShipLights _shipLights { get; set; }
         public static int Money = -1;
-        [HarmonyWrapSafe]
 
+        // A stale coroutine must never consume a later attack or a reused player slot.
+        private static readonly Dictionary<ulong, long> PendingDeaths = new();
+        private static long deathSerial;
 
+        internal static void ClearDeathChecks() => PendingDeaths.Clear();
+        internal static void CancelDeathCheck(ulong id) => PendingDeaths.Remove(id);
 
-        public static IEnumerator CheckRpc(PlayerControllerB __instance, string RPC)
+        internal static void BeginDeathCheck(PlayerControllerB player)
         {
-            if (RPC == "Hit" && !PluginConfig.RPCReport_Hit.Value)
-            {
-                yield break;
-            }
-            if (RPC == "KillPlayer" && !PluginConfig.RPCReport_KillPlayer.Value)
-            {
-                yield break;
-            }
-            LogInfo("700");
-            yield return new WaitForSeconds(PluginConfig.RPCReport_Delay.Value / 1000f);
-            LogInfo("702");
-            if (__instance.isPlayerDead)
-            {
-            LogInfo("705");
-                yield break;
-            }
-            LogInfo("708");
-            if (rpcs[RPC].Contains(__instance.playerClientId))
-            {
-                LogInfo("711");
-                rpcs[RPC].Remove(__instance.playerClientId);
-                LogInfo($"{__instance.playerUsername}:{__instance.isPlayerDead}");
-                ShowMessage(locale.Msg_GetString("RPCReport", new Dictionary<string, string>() {
-                  { "{player}", __instance.playerUsername },
-                  { "{RPC}", RPC },
+            if (!PluginConfig.RPCReport_KillPlayer.Value || player.isPlayerDead ||
+                !player.isPlayerControlled || !player.AllowPlayerDeath()) return;
+            ulong id = player.actualClientId;
+            if (PendingDeaths.ContainsKey(id)) return;
+            long serial = ++deathSerial;
+            PendingDeaths.Add(id, serial);
+            // Run on the round manager so disabling a player object cannot strand a check.
+            StartOfRound.Instance.StartCoroutine(CheckDeathReport(player, id, serial));
+        }
 
-                }));
-                if (PluginConfig.RPCReport_Kick.Value)
-                {
-                    KickPlayer(__instance);
-                }
-            }
-            yield break;
+        private static IEnumerator CheckDeathReport(PlayerControllerB player, ulong id, long serial)
+        {
+            yield return new WaitForSeconds(PluginConfig.RPCReport_Delay.Value / 1000f);
+            if (!PendingDeaths.TryGetValue(id, out var current) || current != serial) yield break;
+            PendingDeaths.Remove(id);
+            var round = StartOfRound.Instance;
+            if (round == null || !round.IsHost || round.inShipPhase || round.shipIsLeaving ||
+                player == null || player.actualClientId != id || !player.isPlayerControlled ||
+                player.isPlayerDead || !PluginConfig.RPCReport_KillPlayer.Value ||
+                !player.AllowPlayerDeath()) yield break;
+
+            ShowMessage(locale.Msg_GetString("RPCReport", new Dictionary<string, string> {
+                { "{player}", player.playerUsername }, { "{RPC}", "KillPlayer" }
+            }));
+            if (PluginConfig.RPCReport_Kick.Value) KickPlayer(player);
         }
         #region Enemy Kill Player(Only Player Self)
 
@@ -709,16 +708,9 @@ namespace AntiCheat.Patches
                     }
                     return false;
                 }
-                if (!rpcs.ContainsKey("KillPlayer"))
-                {
-                    rpcs.Add("KillPlayer", new List<ulong>());
-                }
-                if (p.AllowPlayerDeath())
-                {
-                    LogInfo(p, "StartCoroutine:CheckRpc(KillPlayer)", $"call:{call}");
-                    rpcs["KillPlayer"].Add(p.playerClientId);
-                    p.StartCoroutine(CheckRpc(p, "KillPlayer"));
-                }
+                // V81 also uses these handlers for nonlethal hits, interrupted grabs
+                // and cosmetic effects. Only direct lethal calls start a timer here.
+                if (IsDirectFatality(e)) BeginDeathCheck(p);
             }
             else if (p == null)
             {
@@ -726,6 +718,9 @@ namespace AntiCheat.Patches
             }
             return true;
         }
+
+        internal static bool IsDirectFatality(EnemyAI enemy) =>
+            enemy is BushWolfEnemy || enemy is NutcrackerEnemyAI || enemy is RedLocustBees;
 
         #endregion
         public static List<HitData> bypassHit = new List<HitData>();

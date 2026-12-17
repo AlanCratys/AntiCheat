@@ -13,6 +13,8 @@ namespace AntiCheat.Patches
         [HarmonyWrapSafe]
         public static void OnPlayerDC(int playerObjectNumber, ulong clientId)
         {
+            PatchHelper.CancelDeathCheck(clientId);
+            AntiCheat.Patches.Features.KeepItemTp.ShipTeleporterPatch.Remove(clientId);
             var objs = StartOfRound.Instance?.allPlayerObjects;
             if (objs == null || playerObjectNumber < 0 || playerObjectNumber >= objs.Length || objs[playerObjectNumber] == null)
             {
